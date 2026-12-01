@@ -61,6 +61,34 @@ class MeasureTypeOut(BaseModel):
     aktiv: bool = True
 
 
+class KlassendienstTypIn(BaseModel):
+    id: int | None = None
+    webuntis_dienst_id: int
+    bezeichnung: str
+    kuerzel: str
+    beschreibung: str | None = None
+    aktiv: bool = True
+
+
+class KlassendienstTypOut(BaseModel):
+    id: int
+    webuntis_dienst_id: int
+    bezeichnung: str
+    kuerzel: str
+    beschreibung: str | None
+    aktiv: bool
+
+
+class WebUntisDienstOptionOut(BaseModel):
+    id: int
+    bezeichnung: str
+
+
+class WebUntisDienstOptionenOut(BaseModel):
+    optionen: list[WebUntisDienstOptionOut]
+    hinweis: str | None = None
+
+
 class ExcuseStatusIn(BaseModel):
     id: int | None = None
     name: str
@@ -95,7 +123,29 @@ class SyncSettingsIn(BaseModel):
 
 class SyncNowOut(BaseModel):
     status: str
-    abgeschlossen_am: datetime
+    lauf_id: int
+
+
+class SyncAktuellerLaufOut(BaseModel):
+    id: int
+    gestartet_am: datetime
+    phase: str | None
+    ausgeloest_von: str
+
+
+class SyncLetzterLaufOut(BaseModel):
+    id: int
+    status: str
+    gestartet_am: datetime
+    beendet_am: datetime | None
+    ausgeloest_von: str
+    fehler_kurz: str | None
+
+
+class SyncStatusOut(BaseModel):
+    laeuft: bool
+    aktueller_lauf: SyncAktuellerLaufOut | None
+    letzter_lauf: SyncLetzterLaufOut | None
 
 
 class TestEmailOut(BaseModel):

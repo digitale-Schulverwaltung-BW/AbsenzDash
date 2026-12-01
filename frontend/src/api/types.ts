@@ -69,6 +69,28 @@ export interface SyncSettings {
   aktuelles_schuljahr: { id: number; name: string } | null;
 }
 
+export interface SyncAktuellerLauf {
+  id: number;
+  gestartet_am: string;
+  phase: string | null;
+  ausgeloest_von: "zeitplan" | "manuell";
+}
+
+export interface SyncLetzterLauf {
+  id: number;
+  status: "ok" | "fehler" | "abgebrochen";
+  gestartet_am: string;
+  beendet_am: string | null;
+  ausgeloest_von: "zeitplan" | "manuell";
+  fehler_kurz: string | null;
+}
+
+export interface SyncStatus {
+  laeuft: boolean;
+  aktueller_lauf: SyncAktuellerLauf | null;
+  letzter_lauf: SyncLetzterLauf | null;
+}
+
 export interface Abteilung {
   id: number;
   name: string;
@@ -149,6 +171,35 @@ export interface Trend {
   fehlstunden: TrendWert;
 }
 
+export interface Klassendienst {
+  typ_id: number;
+  kuerzel: string;
+  bezeichnung: string;
+  beschreibung: string | null;
+  von: string;
+  bis: string;
+  aktiv_heute: boolean;
+}
+
+export interface KlassendienstTyp {
+  id?: number | null;
+  webuntis_dienst_id: number;
+  bezeichnung: string;
+  kuerzel: string;
+  beschreibung?: string | null;
+  aktiv: boolean;
+}
+
+export interface WebuntisDienstOption {
+  id: number;
+  bezeichnung: string;
+}
+
+export interface WebuntisDienstOptionen {
+  optionen: WebuntisDienstOption[];
+  hinweis: string | null;
+}
+
 export interface StudentOverview {
   id: number;
   vorname: string;
@@ -161,6 +212,7 @@ export interface StudentOverview {
   fehlstunden: FehlzeitSplit | null;
   klassenbuch_anzahl: number | null;
   trend?: Trend | null;
+  klassendienste?: Klassendienst[];
 }
 
 export interface StudentList {
@@ -222,6 +274,7 @@ export interface StudentDetail {
   massnahmen: Massnahme[];
   ausnahmen: Ausnahme[];
   benachrichtigungen: Benachrichtigung[];
+  klassendienste?: Klassendienst[];
 }
 
 export interface MassnahmenTyp {
