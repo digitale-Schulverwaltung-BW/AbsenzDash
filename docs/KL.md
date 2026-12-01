@@ -6,7 +6,7 @@ Diese Anleitung richtet sich an Klassenlehrkräfte, die AbsenzDash über das Wor
 
 AbsenzDash öffnet sich als eigenständiger Bereich innerhalb einer WordPress-Seite des Schulintranets (Link/Menüpunkt erfragen Sie bei Ihrer Schulleitung oder IT, falls Sie ihn nicht kennen). Ein separates Login ist nicht nötig — Sie sind automatisch angemeldet, sobald Sie im WordPress-Intranet eingeloggt sind.
 
-Sie sehen als Klassenlehrkraft ausschließlich die Klasse(n), denen Sie laut WebUntis als Klassenlehrkraft (`teacher1`/`teacher2`) zugeordnet sind. Diese Zuordnung wird automatisch übernommen — Sie müssen dafür nichts einstellen. Fehlt eine Klasse oder ist die Zuordnung falsch, wenden Sie sich an Ihre Schulleitung/Admin (siehe [SL.md](SL.md)): eine zusätzliche Zuordnung (z.B. Vertretung, Co-Klassenlehrkraft) wird im WordPress-Backend gepflegt.
+Sie sehen als Klassenlehrkraft ausschließlich die Klasse(n), denen Sie laut WebUntis als Klassenlehrkraft (`teacher1`/`teacher2`) zugeordnet sind. Diese Zuordnung wird automatisch übernommen — Sie müssen dafür nichts einstellen. Voraussetzung ist, dass die Schulleitung/Admin in WordPress Ihr WebUntis-Kürzel hinterlegt hat; die Zuordnung greift dann sofort beim nächsten Laden des Dashboards. Ändert sich die Klassenlehrkraft-Zuordnung in WebUntis selbst (z.B. neue Klasse zum Schuljahreswechsel), wird das beim nächsten Sync übernommen. Fehlt eine Klasse oder ist die Zuordnung falsch, wenden Sie sich an Ihre Schulleitung/Admin (siehe [SL.md](SL.md)): eine zusätzliche Zuordnung (z.B. Vertretung, Co-Klassenlehrkraft) wird im WordPress-Backend gepflegt.
 
 ## Navigation
 
@@ -92,6 +92,6 @@ Fällt an einem Tag durch Stundenausfall oder Entfall faktisch der restliche Sch
 
 ## Kurz-FAQ
 
-- **Ich sehe eine falsche oder fehlende Klasse.** Die Zuordnung kommt aus WebUntis; eine zusätzliche manuelle Zuordnung (z.B. Vertretung) pflegt die Schulleitung/Admin im WordPress-Backend.
+- **Ich sehe eine falsche oder fehlende Klasse.** Die Zuordnung kommt aus WebUntis; eine zusätzliche manuelle Zuordnung (z.B. Vertretung) pflegt die Schulleitung/Admin im WordPress-Backend. Sehen Sie gar keine Klasse, fehlt meist Ihr WebUntis-Kürzel in WordPress — sobald die Schulleitung/Admin es eingetragen hat, genügt ein Neuladen des Dashboards. Änderungen der Klassenlehrkraft-Zuordnung in WebUntis erscheinen nach dem nächsten Sync.
 - **Ein Schüler hat trotz hoher Fehlzeiten Stufe "–".** Möglicherweise greift eine aktive Ausnahme, oder der Schwellenwert für die entsprechende Klassenstufe/Schulart liegt höher als schulweit üblich — beides sehen Sie nicht direkt in der Schülerliste, fragen Sie im Zweifel die Schulleitung.
 - **Warum bekomme ich keine E-Mail, obwohl eine Stufe erreicht wurde?** Prüfen Sie den Abschnitt "Benachrichtigungen" im Schüler-Detail — dort steht, ob und an wen versendet wurde bzw. ob kein Empfänger ermittelbar war.

@@ -4,7 +4,7 @@ import hmac
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -15,6 +15,7 @@ from app.models.nutzer import ROLLEN, Nutzer
 from app.models.nutzer_bereich import nutzer_bereich
 from app.models.nutzer_klasse import NutzerKlasse
 from app.models.schueler import Schueler
+from app.services.nutzer_klasse_sync import seed_nutzer_klasse_fuer_nutzer
 
 
 def _decode_header_value(value: str) -> str:
@@ -65,6 +66,33 @@ async def get_wordpress_proxy_nutzer(
     result = await db.execute(select(Nutzer).where(Nutzer.wp_user_id == x_wordpress_user))
     nutzer = result.scalar_one_or_none()
 
+    # webuntis_teacher_id ist UNIQUE. Haelt ein anderer Nutzer (z.B. Altzeile eines
+    # geloeschten/neu angelegten WordPress-Accounts) das Kuerzel noch, wird es ihm hier
+    # entzogen: WordPress ist fuehrend, der letzte Request gewinnt. Vor der Zuweisung an
+    # den aktuellen Nutzer flushen, damit der Unique-Constraint nicht innerhalb eines
+    # Flushes verletzt wird.
+    uebernahmen: list[dict] = []
+    if webuntis_teacher_id is not None:
+        bisherige_query = select(Nutzer).where(Nutzer.webuntis_teacher_id == webuntis_teacher_id)
+        if nutzer is not None:
+            bisherige_query = bisherige_query.where(Nutzer.id != nutzer.id)
+        for bisheriger in (await db.execute(bisherige_query)).scalars().all():
+            bisheriger.webuntis_teacher_id = None
+            await db.execute(
+                delete(NutzerKlasse).where(
+                    NutzerKlasse.nutzer_id == bisheriger.id,
+                    NutzerKlasse.quelle == "webuntis_seed",
+                )
+            )
+            uebernahmen.append(
+                {
+                    "bisheriger_nutzer_id": bisheriger.id,
+                    "bisheriger_wp_user_id": bisheriger.wp_user_id,
+                }
+            )
+        if uebernahmen:
+            await db.flush()
+
     if nutzer is None:
         nutzer = Nutzer(
             wp_user_id=x_wordpress_user,
@@ -76,12 +104,14 @@ async def get_wordpress_proxy_nutzer(
         db.add(nutzer)
         aktion = "wordpress_proxy_created"
         hat_sich_geaendert = True
+        teacher_id_geaendert = webuntis_teacher_id is not None
     else:
+        teacher_id_geaendert = nutzer.webuntis_teacher_id != webuntis_teacher_id
         hat_sich_geaendert = (
             nutzer.email != x_wordpress_email
             or nutzer.name != nutzer_name
             or nutzer.rolle != x_wordpress_role
-            or nutzer.webuntis_teacher_id != webuntis_teacher_id
+            or teacher_id_geaendert
         )
         nutzer.email = x_wordpress_email
         nutzer.name = nutzer_name
@@ -90,6 +120,27 @@ async def get_wordpress_proxy_nutzer(
         aktion = "wordpress_proxy_updated"
 
     await db.flush()
+
+    if teacher_id_geaendert:
+        # Klassen sofort zuordnen statt erst beim naechsten Klassen-Sync.
+        await seed_nutzer_klasse_fuer_nutzer(db, nutzer)
+
+    for uebernahme in uebernahmen:
+        db.add(
+            AuditLog(
+                user_id=nutzer.id,
+                aktion="webuntis_teacher_id_uebernommen",
+                resource_typ="nutzer",
+                resource_id=str(uebernahme["bisheriger_nutzer_id"]),
+                details={
+                    "quelle": "wordpress_proxy",
+                    "webuntis_teacher_id": webuntis_teacher_id,
+                    **uebernahme,
+                    "neuer_nutzer_id": nutzer.id,
+                    "neuer_wp_user_id": nutzer.wp_user_id,
+                },
+            )
+        )
 
     if hat_sich_geaendert:
         db.add(
