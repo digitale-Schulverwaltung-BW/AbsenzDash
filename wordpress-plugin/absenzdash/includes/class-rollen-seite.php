@@ -58,7 +58,7 @@ class Absenzdash_Rollen_Seite {
 				'email'                => $user->user_email,
 				'rolle'                => get_user_meta( $user->ID, 'absenzdash_role', true ),
 				'webuntis_code'        => get_user_meta( $user->ID, 'absenzdash_webuntis_code', true ),
-				'absenzflow_vorschlag' => get_user_meta( $user->ID, 'absenzflow_webuntis_code', true ),
+				'vertretungsflow_vorschlag' => get_user_meta( $user->ID, 'vertretungsflow_webuntis_code', true ),
 			);
 		}
 		return $zeilen;
@@ -106,7 +106,7 @@ class Absenzdash_Rollen_Seite {
 								<td>
 									<select name="webuntis_code[<?php echo esc_attr( $zeile['id'] ); ?>]"
 										class="absenzdash-kuerzel-auswahl"
-										data-vorschlag="<?php echo esc_attr( $zeile['absenzflow_vorschlag'] ); ?>"
+										data-vorschlag="<?php echo esc_attr( $zeile['vertretungsflow_vorschlag'] ); ?>"
 										data-aktuell="<?php echo esc_attr( $zeile['webuntis_code'] ); ?>"
 										data-nutzer-name="<?php echo esc_attr( $zeile['name'] ); ?>">
 										<option value="">(keins)</option>
