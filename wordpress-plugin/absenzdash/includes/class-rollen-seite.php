@@ -72,8 +72,9 @@ class Absenzdash_Rollen_Seite {
 		<div class="wrap">
 			<h1>AbsenzDash — Rollen-Zuweisung</h1>
 			<p>Rolle und WebUntis-Kürzel je Nutzer. Die Kürzel-Auswahl wird live aus WebUntis geladen; ein
-				bereits bei VertretungsFlow hinterlegtes Kürzel wird als Vorschlag vorausgewählt, muss aber
-				hier bestätigt werden.</p>
+				bereits bei VertretungsFlow hinterlegtes Kürzel wird als Vorschlag vorausgewählt (nur wenn es
+				noch keinem anderen Nutzer gehört und nur einem Nutzer vorgeschlagen wird), muss aber hier
+				bestätigt werden.</p>
 			<div id="absenzdash-fehler" style="color:#b32d2e;"></div>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php wp_nonce_field( 'absenzdash_rollen_speichern' ); ?>
@@ -106,7 +107,8 @@ class Absenzdash_Rollen_Seite {
 									<select name="webuntis_code[<?php echo esc_attr( $zeile['id'] ); ?>]"
 										class="absenzdash-kuerzel-auswahl"
 										data-vorschlag="<?php echo esc_attr( $zeile['absenzflow_vorschlag'] ); ?>"
-										data-aktuell="<?php echo esc_attr( $zeile['webuntis_code'] ); ?>">
+										data-aktuell="<?php echo esc_attr( $zeile['webuntis_code'] ); ?>"
+										data-nutzer-name="<?php echo esc_attr( $zeile['name'] ); ?>">
 										<option value="">(keins)</option>
 										<?php if ( '' !== $zeile['webuntis_code'] ) : ?>
 											<option value="<?php echo esc_attr( $zeile['webuntis_code'] ); ?>" selected>
@@ -114,6 +116,10 @@ class Absenzdash_Rollen_Seite {
 											</option>
 										<?php endif; ?>
 									</select>
+									<input type="hidden"
+										class="absenzdash-vorschlag-angewendet"
+										name="vorschlag_angewendet[<?php echo esc_attr( $zeile['id'] ); ?>]"
+										value="0" />
 								</td>
 							</tr>
 						<?php endforeach; ?>
@@ -133,6 +139,9 @@ class Absenzdash_Rollen_Seite {
 
 		$rollen  = isset( $_POST['rolle'] ) ? wp_unslash( $_POST['rolle'] ) : array();
 		$kuerzel = isset( $_POST['webuntis_code'] ) ? wp_unslash( $_POST['webuntis_code'] ) : array();
+		// Vom JS gesetzt, wenn das Kürzel nur automatisch aus dem VertretungsFlow-Vorschlag
+		// vorausgewählt (und nicht vom Admin bewusst gewählt) wurde — nur für den Hinweistext.
+		$vorschlag_angewendet = isset( $_POST['vorschlag_angewendet'] ) ? wp_unslash( $_POST['vorschlag_angewendet'] ) : array();
 
 		$alle_nutzer = get_users();
 
@@ -149,7 +158,8 @@ class Absenzdash_Rollen_Seite {
 			}
 		}
 
-		$namen_mit_duplikat = array();
+		$namen_mit_duplikat     = array();
+		$duplikat_aus_vorschlag = false;
 
 		foreach ( $alle_nutzer as $user ) {
 			$user_id = $user->ID;
@@ -176,18 +186,29 @@ class Absenzdash_Rollen_Seite {
 			}
 
 			if ( $ist_doppelt ) {
-				$namen_mit_duplikat[] = $user->display_name;
+				$aus_vorschlag = isset( $vorschlag_angewendet[ $user_id ] )
+					&& '1' === sanitize_text_field( $vorschlag_angewendet[ $user_id ] );
+				if ( $aus_vorschlag ) {
+					$duplikat_aus_vorschlag = true;
+					$namen_mit_duplikat[]   = $user->display_name . ' ' . __( '(Vorschlag aus VertretungsFlow)', 'absenzdash' );
+				} else {
+					$namen_mit_duplikat[] = $user->display_name;
+				}
 			}
 		}
 
 		if ( ! empty( $namen_mit_duplikat ) ) {
+			$hinweis = sprintf(
+				/* translators: %s: Liste der betroffenen Nutzernamen. */
+				__( 'Doppeltes WebUntis-Kürzel bei: %s — nicht gespeichert.', 'absenzdash' ),
+				implode( ', ', $namen_mit_duplikat )
+			);
+			if ( $duplikat_aus_vorschlag ) {
+				$hinweis .= ' ' . __( 'Vorschläge aus VertretungsFlow werden nur vorausgewählt; bitte bei den betroffenen Nutzern ein Kürzel bestätigen oder „(keins)“ wählen.', 'absenzdash' );
+			}
 			set_transient(
 				'absenzdash_rollen_hinweis_' . get_current_user_id(),
-				sprintf(
-					/* translators: %s: Liste der betroffenen Nutzernamen. */
-					__( 'Doppeltes WebUntis-Kürzel bei: %s — nicht gespeichert.', 'absenzdash' ),
-					implode( ', ', $namen_mit_duplikat )
-				),
+				$hinweis,
 				MINUTE_IN_SECONDS
 			);
 		}

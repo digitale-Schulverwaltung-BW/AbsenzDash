@@ -111,6 +111,8 @@ dedizierte Admin-Seiten die vorherigen Profilfelder:
 - **Einstellungen → AbsenzDash-Rollen**: Rolle (Klassenlehrkraft/Bereichsleiter/Schulleitung) und
   WebUntis-Kürzel je Nutzer, als Listenansicht statt Einzel-Profilbearbeitung. Die Kürzelliste wird
   live aus WebUntis geladen (`GET /admin/webuntis-teachers`) — Backend muss dafür erreichbar sein.
+  Ein in VertretungsFlow hinterlegtes Kürzel wird nur vorausgewählt, wenn es eindeutig und noch frei
+  ist (Details: [SL.md](SL.md), Abschnitt „Rollen-Zuweisung“).
 - **Einstellungen → AbsenzDash-Bereiche**: Bereiche anlegen, Klassen zuordnen, Bereichsleiter
   zuweisen. Der Button "Aus WebUntis-Abteilungen vorbefüllen" schlägt einen Bereich pro
   WebUntis-Abteilung vor (reiner Formular-Vorschlag, keine laufende Synchronisation).
