@@ -1,18 +1,40 @@
 from datetime import date
 from io import BytesIO
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import UploadFile
 from sqlalchemy import select
 
+from app.integrations.webuntis_client import WebUntisClient, WebUntisError
 from app.models.audit_log import AuditLog
+from app.models.fehlzeit import Fehlzeit
 from app.models.klasse import Klasse
 from app.models.schueler import Schueler
 from app.models.schueler_klasse_historie import SchuelerKlasseHistorie
 from app.models.schuljahr import Schuljahr
-from app.services import schuljahr_historie_import_service
+from app.schemas.admin import SchuljahrNachladenOut
+from app.services import schuljahr_historie_import_service, schuljahr_nachladen_service, sync_orchestrator
 
 HEADER = "login;shortname;idnumber;lastname;firstname;email;Klasse;birthday;Austrittsdatum;Eintrittsdatum;volljaehrig"
+
+
+@pytest.fixture(autouse=True)
+def nachladen_mock(monkeypatch):
+    """commit_import laedt danach Fehlzeiten/Klassenbuch nach (schuljahr_nachladen_service) --
+    standardmaessig ohne WebUntis-Netzwerkzugriff gemockt; einzelne Tests ueberschreiben das."""
+
+    async def _fake_aenter(self):
+        return self
+
+    async def _fake_aexit(self, *args):
+        return None
+
+    monkeypatch.setattr(WebUntisClient, "__aenter__", _fake_aenter)
+    monkeypatch.setattr(WebUntisClient, "__aexit__", _fake_aexit)
+    mock = AsyncMock(return_value=None)
+    monkeypatch.setattr(schuljahr_historie_import_service, "nachladen_schuljahr", mock)
+    return mock
 
 
 def _upload(rows: list[str]) -> UploadFile:
@@ -230,3 +252,91 @@ async def test_commit_import_writes_audit_log_with_schuljahr_and_counts(db_sessi
     assert audit.details["schuljahr_id"] == schuljahr.id
     assert audit.details["zeilen_gesamt"] == 1
     assert audit.details["neu_angelegte_schueler"] == 1
+
+
+@pytest.mark.asyncio
+async def test_commit_import_triggers_nachladen_and_returns_counts(db_session, nachladen_mock):
+    schuljahr = await _seed_schuljahr(db_session)
+    nachladen_mock.return_value = SchuljahrNachladenOut(
+        schuljahr_id=schuljahr.id, schuljahr_name=schuljahr.name, von=schuljahr.start_datum,
+        bis=schuljahr.end_datum, fehlzeiten_vorher=1, fehlzeiten_nachher=5, klassenbuch_vorher=0,
+        klassenbuch_nachher=2, unbekannte_schueler_ids=3,
+    )
+
+    result = await schuljahr_historie_import_service.commit_import(
+        db_session, schuljahr.id, _upload(['"a";"a";"ext-1";"N";"V";"";"";"01.01.1990";"";"17.03.2020";"ja"']), admin_nutzer_id=42
+    )
+
+    nachladen_mock.assert_awaited_once()
+    args, kwargs = nachladen_mock.await_args
+    assert args[2] == schuljahr.id
+    assert kwargs["nutzer_id"] == 42
+    assert result.nachladen.fehlzeiten_nachher == 5
+    assert result.nachladen_fehler is None
+
+
+@pytest.mark.asyncio
+async def test_commit_import_stays_committed_when_nachladen_fails(db_session, nachladen_mock):
+    schuljahr = await _seed_schuljahr(db_session)
+    nachladen_mock.side_effect = WebUntisError("getTimetableWithAbsences fehlgeschlagen")
+
+    result = await schuljahr_historie_import_service.commit_import(
+        db_session, schuljahr.id, _upload(['"a";"a";"ext-1";"N";"V";"";"";"01.01.1990";"";"17.03.2020";"ja"']), admin_nutzer_id=1
+    )
+
+    assert result.zeilen_verarbeitet == 1
+    assert result.nachladen is None
+    assert result.nachladen_fehler.startswith("WebUntisError")
+    schueler = (await db_session.execute(select(Schueler).where(Schueler.externe_id == "ext-1"))).scalar_one()
+    assert (
+        await db_session.execute(select(SchuelerKlasseHistorie).where(SchuelerKlasseHistorie.schueler_id == schueler.id))
+    ).scalar_one().schuljahr_id == schuljahr.id
+    assert (
+        await db_session.execute(select(AuditLog).where(AuditLog.aktion == "admin_schuljahr_historie_import"))
+    ).scalar_one() is not None
+
+
+@pytest.mark.asyncio
+async def test_commit_import_skips_nachladen_while_sync_running(db_session, nachladen_mock):
+    schuljahr = await _seed_schuljahr(db_session)
+
+    async with sync_orchestrator.exklusive_sync_sperre():
+        result = await schuljahr_historie_import_service.commit_import(
+            db_session, schuljahr.id, _upload(['"a";"a";"ext-1";"N";"V";"";"";"01.01.1990";"";"17.03.2020";"ja"']), admin_nutzer_id=1
+        )
+
+    nachladen_mock.assert_not_awaited()
+    assert result.zeilen_verarbeitet == 1
+    assert "Sync-Lauf aktiv" in result.nachladen_fehler
+
+
+@pytest.mark.asyncio
+async def test_commit_import_loads_fehlzeiten_for_newly_created_schueler(db_session, monkeypatch):
+    """Ende-zu-Ende mit dem echten Nachladen: der durch den Import neu angelegte Abgaenger bekommt
+    seine Fehlzeiten aus dem (vergangenen) Schuljahr."""
+    schuljahr = await _seed_schuljahr(db_session)
+    monkeypatch.setattr(
+        schuljahr_historie_import_service, "nachladen_schuljahr", schuljahr_nachladen_service.nachladen_schuljahr
+    )
+    aufrufe = []
+
+    async def _fake_call(self, method, params):
+        aufrufe.append((method, params))
+        if method == "getTimetableWithAbsences":
+            return [
+                {"studentId": "ext-1", "date": 20250505, "startTime": 800, "endTime": 845,
+                 "subjectId": "Deutsch", "excuseStatus": "entsch.", "absenceReason": "", "absentTime": 45}
+            ]
+        return []
+
+    monkeypatch.setattr(WebUntisClient, "call", _fake_call)
+
+    result = await schuljahr_historie_import_service.commit_import(
+        db_session, schuljahr.id, _upload(['"a";"a";"ext-1";"N";"V";"";"";"01.01.1990";"";"17.03.2020";"ja"']), admin_nutzer_id=1
+    )
+
+    assert ("getTimetableWithAbsences", {"options": {"startDate": 20240909, "endDate": 20250730}}) in aufrufe
+    assert result.nachladen.fehlzeiten_nachher == 1
+    schueler = (await db_session.execute(select(Schueler).where(Schueler.externe_id == "ext-1"))).scalar_one()
+    fehlzeit = (await db_session.execute(select(Fehlzeit))).scalar_one()
+    assert fehlzeit.schueler_id == schueler.id

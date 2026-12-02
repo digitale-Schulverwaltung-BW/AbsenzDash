@@ -107,4 +107,40 @@ describe("SchuljahrImport", () => {
     await userEvent.click(screen.getByText("Import bestätigen"));
     expect(confirmMutate).toHaveBeenCalledWith({ schuljahrId: 27, file });
   });
+  it("shows the nachladen counts and error from the import result", () => {
+    vi.mocked(useNavOptions).mockReturnValue({ data: NAV_OPTIONS } as any);
+    vi.mocked(useSchuljahrHistorieImportPreview).mockReturnValue({
+      mutate: vi.fn(),
+      data: undefined,
+      isPending: false,
+      error: null,
+      reset: vi.fn(),
+    } as any);
+    vi.mocked(useSchuljahrHistorieImport).mockReturnValue({
+      mutate: vi.fn(),
+      data: {
+        zeilen_verarbeitet: 5,
+        neu_angelegte_schueler: 2,
+        uebersprungene_zeilen: 0,
+        nachladen: {
+          schuljahr_id: 27,
+          schuljahr_name: "2024/2025",
+          von: "2024-09-09",
+          bis: "2025-07-30",
+          fehlzeiten_vorher: 10,
+          fehlzeiten_nachher: 14,
+          klassenbuch_vorher: 3,
+          klassenbuch_nachher: 4,
+          unbekannte_schueler_ids: 1,
+        },
+        nachladen_fehler: null,
+      },
+      isPending: false,
+      error: null,
+    } as any);
+
+    render(<SchuljahrImport />);
+    expect(screen.getByText(/Fehlzeiten 10 → 14/)).toBeInTheDocument();
+    expect(screen.getByText(/unbekannte Schüler-IDs: 1/)).toBeInTheDocument();
+  });
 });

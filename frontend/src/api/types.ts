@@ -308,8 +308,22 @@ export interface HistorieImportPreview {
   uebersprungene_zeilen: number;
 }
 
+export interface SchuljahrNachladenErgebnis {
+  schuljahr_id: number;
+  schuljahr_name: string;
+  von: string;
+  bis: string;
+  fehlzeiten_vorher: number;
+  fehlzeiten_nachher: number;
+  klassenbuch_vorher: number;
+  klassenbuch_nachher: number;
+  unbekannte_schueler_ids: number;
+}
+
 export interface HistorieImportResult {
   zeilen_verarbeitet: number;
   neu_angelegte_schueler: number;
   uebersprungene_zeilen: number;
+  nachladen?: SchuljahrNachladenErgebnis | null;
+  nachladen_fehler?: string | null;
 }

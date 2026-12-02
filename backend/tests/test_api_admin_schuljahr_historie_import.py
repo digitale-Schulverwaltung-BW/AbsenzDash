@@ -1,16 +1,19 @@
 from datetime import date
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.integrations.webuntis_client import WebUntisClient
 from app.main import app
 from app.models.audit_log import AuditLog
 from app.models.klasse import Klasse
 from app.models.schueler import Schueler
 from app.models.schueler_klasse_historie import SchuelerKlasseHistorie
 from app.models.schuljahr import Schuljahr
+from app.services import schuljahr_historie_import_service
 
 HEADERS_SCHULLEITUNG = {
     "X-WordPress-Secret": "test-secret",
@@ -27,6 +30,22 @@ HEADER = "login;shortname;idnumber;lastname;firstname;email;Klasse;birthday;Aust
 @pytest.fixture(autouse=True)
 def _set_secret(monkeypatch):
     monkeypatch.setattr(settings, "wordpress_proxy_secret", "test-secret")
+
+
+@pytest.fixture(autouse=True)
+def _nachladen_ohne_webuntis(monkeypatch):
+    """Der Import laedt danach Fehlzeiten/Klassenbuch nach -- hier ohne Netzwerkzugriff gemockt
+    (Logik getestet in test_schuljahr_historie_import_service.py/test_schuljahr_nachladen_service.py)."""
+
+    async def _fake_aenter(self):
+        return self
+
+    async def _fake_aexit(self, *args):
+        return None
+
+    monkeypatch.setattr(WebUntisClient, "__aenter__", _fake_aenter)
+    monkeypatch.setattr(WebUntisClient, "__aexit__", _fake_aexit)
+    monkeypatch.setattr(schuljahr_historie_import_service, "nachladen_schuljahr", AsyncMock(return_value=None))
 
 
 def _csv_bytes(rows: list[str]) -> bytes:

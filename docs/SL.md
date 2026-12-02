@@ -59,6 +59,10 @@ Hier legen Sie fest, welche WebUntis-Klassendienste (z. B. Entschuldigungspflich
 
 Die Namen der Entschuldigungsstatus (z.B. "entsch.", "nicht entsch.") kommen automatisch aus WebUntis und können hier **nicht** umbenannt werden. Sie legen nur fest, ob ein Status als "entschuldigt" zählt — das entscheidet, ob eine Fehlzeit in die "Nur unentschuldigt"-Filterung der Schwellwert-Regeln einfließt. Neu aus WebUntis übernommene, bisher unbekannte Status werden automatisch mit "nicht entschuldigt" ergänzt und tauchen dann hier zur Bestätigung/Korrektur auf.
 
+### Schuljahr-Import (rückwirkend)
+
+Ordnet Schüler eines vergangenen Schuljahres anhand einer archivierten ASV-CSV ihren damaligen Klassen zu (Schuljahr wählen, CSV hochladen, Vorschau prüfen, „Import bestätigen“). Unbekannte Schüler (z. B. längst ausgeschiedene) werden dabei neu angelegt. Danach lädt AbsenzDash automatisch die Fehlzeiten und Klassenbucheinträge dieses Schuljahres aus WebUntis nach, damit auch die neu angelegten Schüler ihre Fehlzeiten haben; das Ergebnis zeigt, wie viele Einträge dazugekommen sind. Steht dort „Fehlzeiten/Klassenbuch nicht nachgeladen“, ist der Import trotzdem gespeichert — die IT kann das Nachladen später per Skript nachholen (siehe [ADMIN.md](ADMIN.md), Abschnitt „Fehlzeiten/Klassenbuch eines vergangenen Schuljahres nachladen“). Eskalationen oder Benachrichtigungen löst das Nachladen nicht aus.
+
 ### Sync-Einstellungen
 
 ![Sync-Einstellungen](Screenshots/05-5-Admin-Sync-Einstellungen.png)

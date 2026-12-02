@@ -56,6 +56,26 @@ Der Sync-Ablauf (Klassen/Kategorien → ASV-BW-CSV-Import → Fehlzeiten/Klassen
   - **Ein-Prozess-Annahme:** Sperre („es läuft nur ein Sync“) und Hintergrund-Task sind prozesslokal; der Backend-Container startet uvicorn ohne `--workers`. Bei mehreren Worker-Prozessen bräuchte es zusätzlich eine Sperre in der Datenbank (z.B. Advisory Lock), sonst könnten Läufe parallel starten.
   - **Migration:** Das Feature bringt eine neue Alembic-Migration (Tabelle `sync_lauf`) mit; sie ist im üblichen `alembic upgrade head` enthalten.
 
+## Fehlzeiten/Klassenbuch eines vergangenen Schuljahres nachladen
+
+**Warum Lücken entstehen:** Der Sync ordnet Fehlzeiten und Klassenbucheinträge über die WebUntis-`studentId` (= `schueler.externe_id`) zu. Einträge von Schülern, die zum Sync-Zeitpunkt in AbsenzDash noch unbekannt sind, werden übersprungen (Log: `Fehlzeiten-Sync: unbekannte externe_id=…, uebersprungen` bzw. `Klassenbuch-Sync: …`). Typischer Fall: der initiale Sync holte das ganze laufende Schuljahr, aber bereits ausgeschiedene Schüler (z. B. Abschlussklassen nach der Prüfung) standen nicht mehr in der ASV-CSV. Legt der rückwirkende **Schuljahr-Import** (Admin → Schuljahr-Import, siehe [SL.md](SL.md)) diese Schüler später an, hatten sie bisher trotzdem 0 Fehlzeiten, denn der reguläre Sync holt nur das aktuelle Schuljahr und nur ab dem letzten Lauf.
+
+**Automatisch beim Schuljahr-Import:** Seit 2026-12-02 lädt der (bestätigte) Schuljahr-Import danach automatisch Fehlzeiten und Klassenbuch des gewählten Schuljahres nach (Zeitraum Schuljahresbeginn bis Schuljahresende bzw. heute, je ein WebUntis-Request wie beim initialen Sync). Das Ergebnis erscheint unter „Ergebnis“ (Fehlzeiten/Klassenbuch vorher → nachher im Zeitraum, Anzahl weiterhin unbekannter Schüler-IDs). Schlägt das Nachladen fehl (WebUntis nicht erreichbar o. ä.) oder läuft gerade ein Sync, bleibt der Import trotzdem gespeichert; es erscheint „Fehlzeiten/Klassenbuch nicht nachgeladen: …“ — dann das Skript unten ausführen. Für das aktuelle Schuljahr wird nicht nachgeladen (das macht der reguläre Sync).
+
+**Für bereits importierte Schuljahre (z. B. 2025/26) einmalig per Skript**, während gerade kein Sync läuft (das Skript bricht sonst ab):
+
+```bash
+docker exec absenzdash-backend python -m scripts.nachladen_schuljahr --schuljahr-name 2025/2026
+# alternativ über die ID (SELECT id, name FROM schuljahr;)
+docker exec absenzdash-backend python -m scripts.nachladen_schuljahr --schuljahr-id 28
+```
+
+Ausgabe: Zeitraum, Fehlzeiten und Klassenbucheinträge vorher → nachher (Zeilen aller Schüler im Zeitraum) und die Anzahl der WebUntis-`studentId`s, die weiterhin keinem Schüler zugeordnet werden konnten (keine Schülerdaten). Jeder Lauf schreibt einen `audit_log`-Eintrag mit `aktion = 'schuljahr_nachgeladen'`.
+
+- **Gefahrlos wiederholbar:** Fehlzeiten und Klassenbucheinträge werden nur ergänzt bzw. aktualisiert (Upsert), nie gelöscht — ein zweiter Lauf ändert nichts. Bereits vorhandene Zeilen, die WebUntis inzwischen nicht mehr liefert, bleiben stehen.
+- **Keine Eskalationen:** Es wird keine Schwellwert-/Eskalationsprüfung ausgelöst, `schueler_zaehlerstand` und Benachrichtigungen bleiben unberührt (sie betreffen nur das aktuelle Schuljahr). Das aktuelle Schuljahr lehnt das Skript ab.
+- **Ergebnis prüfen:** Bleibt „nachher“ gleich „vorher“ und ist die Zahl unbekannter IDs hoch, liefert WebUntis die Daten offenbar nicht (mehr) passend — z. B. für inaktive/archivierte Schüler oder ein abgeschlossenes Schuljahr — bzw. die Schüler fehlen weiterhin in AbsenzDash (zuerst Schuljahr-Import mit der Archiv-CSV ausführen). Details im Log des Laufs (eine Warnzeile je übersprungenem Eintrag).
+
 ## Klassendienste aus WebUntis (Entschuldigungs-/Attestpflicht)
 
 Schreibgeschützte Anzeige, ohne Einfluss auf Zähler, Eskalation oder Benachrichtigungen (API-Vertrag: TECH-SPEC.md Abschnitt 3a, Plan: `docs/superpowers/plans/2026-10-08-klassendienste-anzeige.md`). Pflege durch die Schulleitung im Dashboard (Admin → **Klassendienste**, siehe auch [SL.md](SL.md)); Bedeutung der Badges für Lehrkräfte: [KL.md](KL.md).

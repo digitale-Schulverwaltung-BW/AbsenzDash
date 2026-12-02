@@ -199,7 +199,26 @@ class HistorieImportPreviewOut(BaseModel):
     uebersprungene_zeilen: int
 
 
+class SchuljahrNachladenOut(BaseModel):
+    """Ergebnis des Fehlzeiten-/Klassenbuch-Nachladens fuer ein vergangenes Schuljahr. *_vorher/
+    *_nachher zaehlen nur Zeilen im Zeitraum von..bis (alle Schueler)."""
+
+    schuljahr_id: int
+    schuljahr_name: str
+    von: date
+    bis: date
+    fehlzeiten_vorher: int
+    fehlzeiten_nachher: int
+    klassenbuch_vorher: int
+    klassenbuch_nachher: int
+    unbekannte_schueler_ids: int
+
+
 class HistorieImportResultOut(BaseModel):
     zeilen_verarbeitet: int
     neu_angelegte_schueler: int
     uebersprungene_zeilen: int
+    # Automatisches Nachladen von Fehlzeiten/Klassenbuch nach dem Import (None = nicht gelaufen,
+    # dann steht der Grund in nachladen_fehler). Der Import selbst ist unabhaengig davon committet.
+    nachladen: SchuljahrNachladenOut | None = None
+    nachladen_fehler: str | None = None

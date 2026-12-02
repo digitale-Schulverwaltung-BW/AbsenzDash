@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 
@@ -14,9 +15,14 @@ from app.models.klasse import Klasse
 from app.models.schueler import Schueler
 from app.models.schueler_klasse_historie import SchuelerKlasseHistorie
 from app.models.schuljahr import Schuljahr
-from app.schemas.admin import HistorieImportPreviewOut, HistorieImportResultOut
+from app.schemas.admin import HistorieImportPreviewOut, HistorieImportResultOut, SchuljahrNachladenOut
+from app.services import sync_lauf_service
 from app.services.asv_csv_import import _parse_datum, lese_asv_csv_zeilen
+from app.services.schuljahr_nachladen_service import NachladenNichtMoeglichError, nachladen_schuljahr
+from app.services.sync_orchestrator import SyncAlreadyRunningError, exklusive_sync_sperre
 from app.services.webuntis_klassen_sync import sync_klassen
+
+logger = logging.getLogger(__name__)
 
 
 async def _schuljahr_oder_404(db: AsyncSession, schuljahr_id: int) -> Schuljahr:
@@ -192,8 +198,35 @@ async def commit_import(
     )
     await db.commit()
 
+    nachladen, nachladen_fehler = await _nachladen_nach_import(db, schuljahr_id, admin_nutzer_id)
+
     return HistorieImportResultOut(
         zeilen_verarbeitet=zeilen_verarbeitet,
         neu_angelegte_schueler=neu_angelegte_schueler,
         uebersprungene_zeilen=uebersprungen,
+        nachladen=nachladen,
+        nachladen_fehler=nachladen_fehler,
     )
+
+
+async def _nachladen_nach_import(
+    db: AsyncSession, schuljahr_id: int, admin_nutzer_id: int
+) -> tuple[SchuljahrNachladenOut | None, str | None]:
+    """Holt nach dem (bereits committeten) Import Fehlzeiten/Klassenbuch fuer das Schuljahr nach,
+    damit die eben angelegten Schueler nicht ohne Fehlzeiten bleiben (siehe
+    schuljahr_nachladen_service). Darf den Import nie scheitern lassen: jeder Fehler wird geloggt
+    und als nachladen_fehler zurueckgegeben; nachholbar per scripts/nachladen_schuljahr.py."""
+    try:
+        async with exklusive_sync_sperre():
+            async with WebUntisClient(settings) as client:
+                return await nachladen_schuljahr(client, db, schuljahr_id, nutzer_id=admin_nutzer_id), None
+    except SyncAlreadyRunningError:
+        logger.warning("Schuljahr-Nachladen nach Historie-Import uebersprungen: Sync-Lauf aktiv")
+        return None, "Sync-Lauf aktiv – Nachladen übersprungen, bitte später per Skript nachholen."
+    except NachladenNichtMoeglichError as exc:
+        # z.B. Historie-Import fuers aktuelle Schuljahr: dessen Fehlzeiten pflegt der regulaere Sync
+        return None, str(exc)
+    except Exception as exc:  # noqa: BLE001 - bewusst breit: Import ist bereits committet
+        await db.rollback()
+        logger.warning("Schuljahr-Nachladen nach Historie-Import fehlgeschlagen", exc_info=True)
+        return None, sync_lauf_service.fehler_kurz_aus(exc)

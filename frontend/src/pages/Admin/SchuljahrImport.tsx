@@ -111,6 +111,17 @@ export function SchuljahrImport() {
             <li>Zeilen verarbeitet: {importResult.zeilen_verarbeitet}</li>
             <li>Neu angelegte Schüler: {importResult.neu_angelegte_schueler}</li>
             <li>Übersprungene Zeilen: {importResult.uebersprungene_zeilen}</li>
+            {importResult.nachladen && (
+              <li>
+                Fehlzeiten/Klassenbuch nachgeladen: Fehlzeiten {importResult.nachladen.fehlzeiten_vorher} →{" "}
+                {importResult.nachladen.fehlzeiten_nachher}, Klassenbuch {importResult.nachladen.klassenbuch_vorher} →{" "}
+                {importResult.nachladen.klassenbuch_nachher}, unbekannte Schüler-IDs:{" "}
+                {importResult.nachladen.unbekannte_schueler_ids}
+              </li>
+            )}
+            {importResult.nachladen_fehler && (
+              <li>Fehlzeiten/Klassenbuch nicht nachgeladen: {importResult.nachladen_fehler}</li>
+            )}
           </ul>
         </div>
       )}

@@ -113,7 +113,13 @@ def _merge_tag_gruppe(
     return merged_excuse_status_id, merged_grund_text
 
 
-async def sync_fehlzeiten(client: WebUntisClient, db: AsyncSession, von: date, bis: date) -> None:
+async def sync_fehlzeiten(
+    client: WebUntisClient,
+    db: AsyncSession,
+    von: date,
+    bis: date,
+    unbekannte_ids: set[str] | None = None,
+) -> None:
     """getTimetableWithAbsences -> fehlzeit (TECH-SPEC.md Abschnitt 1.2, 1.3).
 
     schueler_id wird ueber Schueler.externe_id aufgeloest (identisch mit studentId-UUID) -
@@ -133,6 +139,13 @@ async def sync_fehlzeiten(client: WebUntisClient, db: AsyncSession, von: date, b
     'tag'-Gruppe gezogen, wenn sie dieselbe (excuseStatus, absenceReason)-Signatur tragen wie
     eine bestaetigte (>= 90 Minuten) subjectId-lose Gruppe -- sonst bleiben sie eigenstaendige
     'stunde'-Zeilen wie zuvor.
+
+    Loescht nie: Zeilen im Zeitraum, die WebUntis nicht (mehr) liefert, bleiben unveraendert
+    stehen (reiner Upsert ueber (schueler_id, datum, start_zeit, end_zeit, typ)). Loest keine
+    Eskalationspruefung aus -- das macht nur der Orchestrator danach (pruefe_schwellwerte).
+
+    unbekannte_ids (optional): wird ein Set uebergeben, landen darin die studentIds, die mangels
+    passender Schueler.externe_id uebersprungen wurden (fuer das Schuljahr-Nachladen).
     """
     result = await client.call(
         "getTimetableWithAbsences",
@@ -216,6 +229,8 @@ async def sync_fehlzeiten(client: WebUntisClient, db: AsyncSession, von: date, b
         schueler_id = schueler_id_by_externe_id.get(row["studentId"])
         if schueler_id is None:
             logger.warning("Fehlzeiten-Sync: unbekannte externe_id=%s, uebersprungen", row["studentId"])
+            if unbekannte_ids is not None:
+                unbekannte_ids.add(row["studentId"])
             continue
 
         datum = _from_webuntis_date(row["date"])

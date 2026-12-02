@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -213,6 +215,19 @@ async def _sync_klassendienste_isoliert(
 
 def sync_laeuft() -> bool:
     return _sync_lock.locked()
+
+
+@asynccontextmanager
+async def exklusive_sync_sperre() -> AsyncIterator[None]:
+    """Haelt die Sync-Sperre fuer Arbeiten ausserhalb des regulaeren Sync-Laufs, die nicht parallel
+    zu ihm laufen sollen (z.B. Schuljahr-Nachladen nach dem Historie-Import). Wirft
+    SyncAlreadyRunningError statt zu warten, wenn gerade ein Sync laeuft. Waehrend die Sperre
+    gehalten wird, lehnen run_sync_once/starte_manuellen_sync ihrerseits ab (der Zeitplan-Lauf
+    verfaellt dann einmal und laeuft zum naechsten Cron-Termin wieder)."""
+    if _sync_lock.locked():
+        raise SyncAlreadyRunningError("Ein Sync-Lauf ist bereits aktiv.")
+    async with _sync_lock:
+        yield
 
 
 async def _phase(lauf_id: int | None, phase: str) -> None:

@@ -22,8 +22,17 @@ def _from_webuntis_date(value: int) -> date:
     return datetime.strptime(str(value), "%Y%m%d").date()
 
 
-async def sync_klassenbuch(client: WebUntisClient, db: AsyncSession, von: date, bis: date) -> None:
-    """getClassregEvents -> klassenbuch_eintrag (TECH-SPEC.md Abschnitt 1.2, 1.3)."""
+async def sync_klassenbuch(
+    client: WebUntisClient,
+    db: AsyncSession,
+    von: date,
+    bis: date,
+    unbekannte_ids: set[str] | None = None,
+) -> None:
+    """getClassregEvents -> klassenbuch_eintrag (TECH-SPEC.md Abschnitt 1.2, 1.3).
+
+    Reiner Upsert ueber webuntis_id (eventId), loescht nie. unbekannte_ids (optional) sammelt
+    die studentids, die mangels passender Schueler.externe_id uebersprungen wurden."""
     rows = await client.call(
         "getClassregEvents", {"startDate": _to_webuntis_date(von), "endDate": _to_webuntis_date(bis)}
     )
@@ -38,6 +47,8 @@ async def sync_klassenbuch(client: WebUntisClient, db: AsyncSession, von: date, 
         schueler_id = schueler_id_by_externe_id.get(row["studentid"])
         if schueler_id is None:
             logger.warning("Klassenbuch-Sync: unbekannte externe_id=%s, uebersprungen", row["studentid"])
+            if unbekannte_ids is not None:
+                unbekannte_ids.add(row["studentid"])
             continue
 
         kategorie_id = kategorie_id_by_webuntis_id.get(row.get("categoryId"))
