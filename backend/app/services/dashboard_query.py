@@ -36,8 +36,7 @@ async def get_nav_options(db: AsyncSession, nutzer: Nutzer, schuljahr_id: int | 
     bereich_scope = await resolve_bereich_scope(db, nutzer)
     klasse_scope = await resolve_scope(db, nutzer)
 
-    einstellung = (await db.execute(select(Einstellung))).scalars().first()
-    aktuelles_schuljahr_id = einstellung.aktuelles_schuljahr_id if einstellung else None
+    aktuelles_schuljahr_id = await _get_aktuelles_schuljahr_id(db)
     effektive_schuljahr_id = schuljahr_id if schuljahr_id is not None else aktuelles_schuljahr_id
 
     if bereich_scope is not None and not bereich_scope:
@@ -98,6 +97,29 @@ async def get_nav_options(db: AsyncSession, nutzer: Nutzer, schuljahr_id: int | 
         schuljahre=schuljahre,
         aktuelles_schuljahr_id=aktuelles_schuljahr_id,
     )
+
+
+async def _get_aktuelles_schuljahr_id(db: AsyncSession) -> int | None:
+    einstellung = (await db.execute(select(Einstellung))).scalars().first()
+    return einstellung.aktuelles_schuljahr_id if einstellung else None
+
+
+async def _filter_klassen_nach_schuljahr(
+    db: AsyncSession, klasse_ids: set[int], schuljahr_id: int | None
+) -> set[int]:
+    """Schraenkt klasse_ids auf Klassen des effektiven Schuljahrs ein (angefragtes schuljahr_id
+    im Historie-Modus, sonst einstellung.aktuelles_schuljahr_id) -- gleiche Regel wie die
+    Klassen-Liste in get_nav_options. Ist kein Schuljahr bekannt, wird nicht gefiltert.
+    Hintergrund: webuntis_seed-Zuordnungen in nutzer_klasse entstehen fuer Klassen ALLER
+    Schuljahre (damit die Klassenlehrkraft ihre Vorjahresklasse im Historie-Modus sieht);
+    die Uebersicht soll aber nur die Klassen des gewaehlten Schuljahrs zaehlen."""
+    effektive_schuljahr_id = schuljahr_id if schuljahr_id is not None else await _get_aktuelles_schuljahr_id(db)
+    if effektive_schuljahr_id is None or not klasse_ids:
+        return klasse_ids
+    result = await db.execute(
+        select(Klasse.id).where(Klasse.id.in_(klasse_ids), Klasse.schuljahr_id == effektive_schuljahr_id)
+    )
+    return set(result.scalars().all())
 
 
 async def _get_schuljahr_start(db: AsyncSession) -> date | None:
@@ -360,7 +382,10 @@ async def get_dashboard_stats(
             return await _stats_for_bereich(db, bereich, von, bis, historie_schuljahr_id)
         return await _stats_eigene_bereiche(db, bereich_scope, von, bis, historie_schuljahr_id)
 
-    klasse_scope = await resolve_scope(db, nutzer)
+    # Klassenlehrkraft ohne klasse_id: nur Klassen des effektiven Schuljahrs (Vorjahresklassen
+    # aus dem webuntis_seed erscheinen erst bei Auswahl ihres Schuljahrs im Historie-Modus).
+    # Leere Menge -> _stats_eigene_klassen liefert leeres vergleich und Null-own.
+    klasse_scope = await _filter_klassen_nach_schuljahr(db, await resolve_scope(db, nutzer), schuljahr_id)
     if len(klasse_scope) == 1:
         klasse = (await db.execute(select(Klasse).where(Klasse.id == next(iter(klasse_scope))))).scalar_one()
         own = await _aggregate(db, [klasse.id], von, bis, historie_schuljahr_id)

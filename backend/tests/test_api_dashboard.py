@@ -114,12 +114,12 @@ async def test_get_stats_accepts_schuljahr_id_and_scopes_to_historical_roster(db
 
     assert response.status_code == 200
     body = response.json()
-    # Scope enthaelt beide NutzerKlasse-Zeilen (klasse_alt + klasse_neu, siehe Plan-17-Abweichung 4)
-    # -> len(klasse_scope) == 2, deshalb "eigene_klassen"-Level statt eines einzelnen "klasse"-Levels
-    # (kein neuer historie-bewusster Scope-Check in diesem Plan, siehe Abweichung 7). Die eigentliche
-    # Pruefung hier ist, dass die Rohzahlen trotzdem korrekt auf die historische schueler_klasse_historie
-    # skaliert werden (nur klasse_alt hat einen Historie-Eintrag fuer schuljahr_alt).
-    assert body["level"] == "eigene_klassen"
+    # Scope enthaelt beide NutzerKlasse-Zeilen (klasse_alt + klasse_neu, siehe Plan-17-Abweichung 4),
+    # wird fuer die Uebersicht aber auf Klassen des gewaehlten Schuljahrs eingeschraenkt (Fix
+    # 2026-12-02) -> nur klasse_alt bleibt, also "klasse"-Level. Rohzahlen kommen weiterhin aus
+    # schueler_klasse_historie (nur klasse_alt hat einen Historie-Eintrag fuer schuljahr_alt).
+    assert body["level"] == "klasse"
+    assert body["context"]["klasse_id"] == klasse_alt.id
     assert body["own"]["anzahl_schueler"] == 1
 
 

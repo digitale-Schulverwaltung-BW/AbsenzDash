@@ -21,7 +21,7 @@ Rechts oben können Sie zwischen dem aktuellen und vergangenen Schuljahren wechs
 
 ## Übersicht
 
-Die Übersicht sieht unterschiedlich aus, je nachdem wie viele Klassen Sie als Klassenlehrkraft betreuen:
+Die Übersicht sieht unterschiedlich aus, je nachdem wie viele Klassen Sie als Klassenlehrkraft betreuen. Gezählt werden dabei nur die Klassen des gewählten Schuljahrs (ohne Auswahl: des aktuellen Schuljahrs). Ihre Klasse aus dem Vorjahr taucht im aktuellen Schuljahr also nicht mit auf; Sie sehen sie, wenn Sie rechts oben das vergangene Schuljahr auswählen (Nachschlage-Modus, siehe [Navigation](#navigation)).
 
 **Nur eine Klasse:** Sie sehen die Kennzahlen direkt als Zahlen (Ø Fehltage, Ø Fehlstunden, Klassenbuch-Einträge, Maßnahmen) — ein Balkendiagramm entfällt, da es bei einer einzelnen Klasse nichts zu vergleichen gibt.
 

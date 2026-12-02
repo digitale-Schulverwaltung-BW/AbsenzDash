@@ -771,3 +771,93 @@ async def test_get_dashboard_stats_eigene_bereiche_excludes_ausgeblendete_bereic
     assert stats.level == "eigene_bereiche"
     namen = {v.name for v in stats.vergleich}
     assert namen == {"Ausbildung"}
+
+
+async def _seed_klassenlehrkraft_mit_klassen(db_session, klassen_pro_schuljahr):
+    """Legt Schuljahr 27 (Vorjahr) und 28 (aktuell, in Einstellung) an sowie Klassen gemaess
+    klassen_pro_schuljahr ({"name": schuljahr_id}) und ordnet alle per webuntis_seed einer
+    Klassenlehrkraft zu -- wie der Seed es fuer Klassen ALLER Schuljahre tut."""
+    schuljahr_alt = Schuljahr(id=27, name="2024/2025", start_datum=date(2024, 9, 9), end_datum=date(2025, 7, 30))
+    schuljahr_neu = Schuljahr(id=28, name="2025/2026", start_datum=date(2025, 9, 15), end_datum=date(2026, 7, 29))
+    db_session.add_all([schuljahr_alt, schuljahr_neu])
+    await db_session.flush()
+    klassen = {
+        name: Klasse(webuntis_id=i + 1, name=name, schuljahr_id=sj_id)
+        for i, (name, sj_id) in enumerate(klassen_pro_schuljahr.items())
+    }
+    db_session.add_all(klassen.values())
+    nutzer = Nutzer(wp_user_id="u1", email="a@b.de", name="A", rolle="klassenlehrkraft")
+    db_session.add(nutzer)
+    await db_session.flush()
+    db_session.add(Einstellung(aktuelles_schuljahr_id=schuljahr_neu.id))
+    db_session.add_all(
+        [NutzerKlasse(nutzer_id=nutzer.id, klasse_id=k.id, quelle="webuntis_seed") for k in klassen.values()]
+    )
+    await db_session.commit()
+    return nutzer, klassen
+
+
+@pytest.mark.asyncio
+async def test_get_dashboard_stats_klassenlehrkraft_ignores_vorjahresklasse_in_normal_mode(db_session):
+    nutzer, klassen = await _seed_klassenlehrkraft_mit_klassen(db_session, {"E3FS2": 28, "E3FS1": 27})
+
+    stats = await dashboard_query.get_dashboard_stats(db_session, nutzer, None, None)
+
+    assert stats.level == "klasse"
+    assert stats.context.klasse_id == klassen["E3FS2"].id
+    assert stats.vergleich == []
+
+
+@pytest.mark.asyncio
+async def test_get_dashboard_stats_klassenlehrkraft_historie_mode_shows_vorjahresklasse(db_session):
+    nutzer, klassen = await _seed_klassenlehrkraft_mit_klassen(db_session, {"E3FS2": 28, "E3FS1": 27})
+
+    stats = await dashboard_query.get_dashboard_stats(db_session, nutzer, None, None, schuljahr_id=27)
+
+    assert stats.level == "klasse"
+    assert stats.context.klasse_id == klassen["E3FS1"].id
+
+
+@pytest.mark.asyncio
+async def test_get_dashboard_stats_klassenlehrkraft_explicit_aktuelles_schuljahr_ignores_vorjahresklasse(db_session):
+    nutzer, klassen = await _seed_klassenlehrkraft_mit_klassen(db_session, {"E3FS2": 28, "E3FS1": 27})
+
+    stats = await dashboard_query.get_dashboard_stats(db_session, nutzer, None, None, schuljahr_id=28)
+
+    assert stats.level == "klasse"
+    assert stats.context.klasse_id == klassen["E3FS2"].id
+
+
+@pytest.mark.asyncio
+async def test_get_dashboard_stats_klassenlehrkraft_two_current_klassen_still_eigene_klassen(db_session):
+    nutzer, _ = await _seed_klassenlehrkraft_mit_klassen(
+        db_session, {"AME56": 28, "AME57": 28, "AME46": 27}
+    )
+
+    stats = await dashboard_query.get_dashboard_stats(db_session, nutzer, None, None)
+
+    assert stats.level == "eigene_klassen"
+    assert {v.name for v in stats.vergleich} == {"AME56", "AME57"}
+
+
+@pytest.mark.asyncio
+async def test_get_dashboard_stats_klassenlehrkraft_only_vorjahresklasse_returns_empty(db_session):
+    nutzer, _ = await _seed_klassenlehrkraft_mit_klassen(db_session, {"E3FS1": 27})
+
+    stats = await dashboard_query.get_dashboard_stats(db_session, nutzer, None, None)
+
+    assert stats.level == "eigene_klassen"
+    assert stats.vergleich == []
+    assert stats.own.anzahl_schueler == 0
+
+
+@pytest.mark.asyncio
+async def test_get_dashboard_stats_klassenlehrkraft_explicit_vorjahres_klasse_id_still_allowed(db_session):
+    """Explizite klasse_id bleibt unveraendert erlaubt, solange sie im Scope liegt
+    (Vorjahresklasse fuer den Historie-Drilldown)."""
+    nutzer, klassen = await _seed_klassenlehrkraft_mit_klassen(db_session, {"E3FS2": 28, "E3FS1": 27})
+
+    stats = await dashboard_query.get_dashboard_stats(db_session, nutzer, None, klassen["E3FS1"].id)
+
+    assert stats.level == "klasse"
+    assert stats.context.klasse_id == klassen["E3FS1"].id
