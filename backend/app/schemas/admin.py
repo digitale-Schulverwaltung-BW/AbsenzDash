@@ -105,6 +105,23 @@ class ExcuseStatusOut(BaseModel):
     aktiv: bool
 
 
+class KlassenbuchKategorieOut(BaseModel):
+    id: int
+    name: str
+    long_name: str | None
+    group_name: str | None
+    zaehlt: bool
+    ist_systemkategorie: bool
+    # Anzahl Klassenbuch-Eintraege im aktuellen Schuljahr (Entscheidungshilfe in der Admin-Oberflaeche)
+    anzahl_eintraege_aktuelles_schuljahr: int
+
+
+class KlassenbuchKategorieIn(BaseModel):
+    # Nur `zaehlt` ist editierbar - Name usw. kommen aus WebUntis.
+    id: int
+    zaehlt: bool
+
+
 class SyncSchuljahrOut(BaseModel):
     id: int
     name: str

@@ -22,6 +22,8 @@ from app.schemas.admin import (
     ExcuseStatusOut,
     HistorieImportPreviewOut,
     HistorieImportResultOut,
+    KlassenbuchKategorieIn,
+    KlassenbuchKategorieOut,
     KlassendienstTypIn,
     KlassendienstTypOut,
     MeasureTypeIn,
@@ -39,6 +41,7 @@ from app.schemas.admin import (
 from app.services import (
     bereich_service,
     excuse_status_service,
+    klassenbuch_kategorie_service,
     klassendienst_typ_service,
     mailer,
     measure_type_service,
@@ -138,6 +141,24 @@ async def put_excuse_statuses(
     payload: list[ExcuseStatusIn],
 ) -> list[ExcuseStatusOut]:
     return await excuse_status_service.replace_excuse_statuses(db, payload, nutzer.id)
+
+
+@router.get("/klassenbuch-kategorien")
+async def get_klassenbuch_kategorien(
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[KlassenbuchKategorieOut]:
+    return await klassenbuch_kategorie_service.list_kategorien(db)
+
+
+@router.put("/klassenbuch-kategorien")
+async def put_klassenbuch_kategorien(
+    nutzer: Annotated[Nutzer, Depends(require_schulleitung)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    payload: list[KlassenbuchKategorieIn],
+) -> list[KlassenbuchKategorieOut]:
+    """Setzt nur `zaehlt` je Kategorie. Wirkt auf Anzeige/Uebersicht sofort, auf Zaehlerstaende und
+    Eskalationsstufen erst ab dem naechsten Sync-Lauf."""
+    return await klassenbuch_kategorie_service.update_zaehlt(db, payload, nutzer.id)
 
 
 @router.get("/webuntis-teachers")
