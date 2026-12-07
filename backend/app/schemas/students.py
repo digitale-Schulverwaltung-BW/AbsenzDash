@@ -103,6 +103,8 @@ class KlassenbuchEintragOut(BaseModel):
     datum: date
     text: str | None
     lesson_id: int | None
+    # False, wenn die Kategorie nicht mitzaehlt (Eintrag wird trotzdem angezeigt).
+    zaehlt: bool
 
 
 class MassnahmeOut(BaseModel):

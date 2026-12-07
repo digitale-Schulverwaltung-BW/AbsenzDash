@@ -981,3 +981,77 @@ async def test_load_trend_map_tage_14_und_mehrere_schueler(db_session):
     result = await student_query.load_trend_map(db_session, [a.id, b.id], TREND_HEUTE, 14, TREND_SCHULJAHR_START)
     assert result[a.id]["fehltage"] == {"aktuell": 3, "vorher": 0, "richtung": "steigend"}
     assert result[b.id]["fehltage"] == {"aktuell": 0, "vorher": 3, "richtung": "fallend"}
+
+
+# --- Klassenbuch-Kategorien: nur zaehlende Kategorien zaehlen, Anzeige zeigt alle ---
+
+
+async def _kategorien_zaehlend_und_lob(db_session) -> tuple[ClassregCategory, ClassregCategory]:
+    zaehlend = ClassregCategory(name="stören", webuntis_id=1)
+    lob = ClassregCategory(name="Lob", webuntis_id=2, zaehlt=False)
+    db_session.add_all([zaehlend, lob])
+    await db_session.flush()
+    return zaehlend, lob
+
+
+@pytest.mark.asyncio
+async def test_load_schueler_rohzahlen_ignoriert_nicht_zaehlende_kategorien(db_session):
+    schueler = Schueler(externe_id="ext-a", vorname="A", nachname="A")
+    db_session.add(schueler)
+    zaehlend, lob = await _kategorien_zaehlend_und_lob(db_session)
+    db_session.add_all(
+        [
+            KlassenbuchEintrag(schueler_id=schueler.id, webuntis_id=1, kategorie_id=zaehlend.id, datum=date(2025, 10, 1)),
+            KlassenbuchEintrag(schueler_id=schueler.id, webuntis_id=2, kategorie_id=lob.id, datum=date(2025, 10, 2)),
+            KlassenbuchEintrag(schueler_id=schueler.id, webuntis_id=3, kategorie_id=lob.id, datum=date(2025, 10, 3)),
+        ]
+    )
+    await db_session.commit()
+
+    result = await student_query.load_schueler_rohzahlen(db_session, [schueler.id], date(2025, 9, 15), date(2026, 7, 29))
+
+    assert result[schueler.id]["klassenbuch_anzahl"] == 1
+
+
+@pytest.mark.asyncio
+async def test_list_students_sort_klassenbuch_anzahl_ignoriert_nicht_zaehlende_kategorien(db_session):
+    # schueler_lob hat 3 Eintraege, aber alle in einer nicht zaehlenden Kategorie -> zaehlt als 0.
+    schueler_lob = Schueler(externe_id="ext-l", vorname="L", nachname="A", aktiv=True)
+    schueler_eins = Schueler(externe_id="ext-1", vorname="E", nachname="B", aktiv=True)
+    db_session.add_all([schueler_lob, schueler_eins])
+    zaehlend, lob = await _kategorien_zaehlend_und_lob(db_session)
+    db_session.add_all(
+        [
+            KlassenbuchEintrag(schueler_id=schueler_lob.id, webuntis_id=i, kategorie_id=lob.id, datum=date(2025, 10, i))
+            for i in range(1, 4)
+        ]
+        + [KlassenbuchEintrag(schueler_id=schueler_eins.id, webuntis_id=10, kategorie_id=zaehlend.id, datum=date(2025, 10, 5))]
+    )
+    await db_session.commit()
+
+    items, _ = await student_query.list_students(
+        db_session, scope=None, von=date(2025, 9, 1), bis=date(2026, 7, 30), sort_by="klassenbuch_anzahl", sort_dir="desc"
+    )
+
+    assert [s.id for s in items] == [schueler_eins.id, schueler_lob.id]
+
+
+@pytest.mark.asyncio
+async def test_load_student_detail_liefert_alle_klassenbuch_eintraege_mit_zaehlt(db_session):
+    schueler = Schueler(externe_id="ext-1", vorname="A", nachname="B")
+    db_session.add(schueler)
+    zaehlend, lob = await _kategorien_zaehlend_und_lob(db_session)
+    db_session.add_all(
+        [
+            KlassenbuchEintrag(schueler_id=schueler.id, webuntis_id=1, kategorie_id=zaehlend.id, datum=date(2025, 10, 1)),
+            KlassenbuchEintrag(schueler_id=schueler.id, webuntis_id=2, kategorie_id=lob.id, datum=date(2025, 10, 2)),
+        ]
+    )
+    await db_session.commit()
+
+    detail = await student_query.load_student_detail(
+        db_session, schueler.id, von=date(2025, 9, 15), bis=date(2026, 7, 29), ist_historie=True
+    )
+
+    assert [(k.datum, k.zaehlt) for k in detail["klassenbuch"]] == [(date(2025, 10, 2), False), (date(2025, 10, 1), True)]
+    assert detail["klassenbuch_anzahl"] == 1

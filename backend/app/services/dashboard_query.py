@@ -15,6 +15,7 @@ from app.models.einstellung import Einstellung
 from app.models.fehlzeit import Fehlzeit
 from app.models.klasse import Klasse
 from app.models.klassenbuch_eintrag import KlassenbuchEintrag
+from app.services.klassenbuch_kategorie_service import klassenbuch_zaehlt_bedingung
 from app.models.massnahme import Massnahme
 from app.models.nutzer import Nutzer
 from app.models.schuljahr import Schuljahr
@@ -207,6 +208,8 @@ async def _aggregate(
             select(func.count()).select_from(KlassenbuchEintrag).where(
                 KlassenbuchEintrag.schueler_id.in_(schueler_ids),
                 *_zeitraum_filter(KlassenbuchEintrag.datum, von, bis),
+                # Nur zaehlende Kategorien (ClassregCategory.zaehlt).
+                klassenbuch_zaehlt_bedingung(),
             )
         )
     ).scalar_one()

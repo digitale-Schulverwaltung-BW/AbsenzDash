@@ -587,9 +587,11 @@ async def test_get_dashboard_stats_counts_klassenbuch_and_massnahmen(db_session,
     db_session.add(Einstellung(schuljahr_start_cache=schuljahr_start))
     schueler = Schueler(externe_id="ext-1", vorname="Max", nachname="Muster", klasse_id=klasse.id, aktiv=True)
     kategorie = ClassregCategory(name="stören")
+    # Eintraege nicht zaehlender Kategorien fliessen nicht in den Durchschnitt ein.
+    lob = ClassregCategory(name="Lob", zaehlt=False)
     massnahmen_typ = MassnahmenTyp(name="Gespräch")
     erfasser = Nutzer(wp_user_id="lehrer1", email="l@b.de", name="Lehrkraft", rolle="klassenlehrkraft")
-    db_session.add_all([schueler, kategorie, massnahmen_typ, erfasser])
+    db_session.add_all([schueler, kategorie, lob, massnahmen_typ, erfasser])
     await db_session.flush()
     db_session.add(
         KlassenbuchEintrag(
@@ -597,6 +599,14 @@ async def test_get_dashboard_stats_counts_klassenbuch_and_massnahmen(db_session,
             schueler_id=schueler.id,
             kategorie_id=kategorie.id,
             datum=schuljahr_start + datetime.timedelta(days=1),
+        )
+    )
+    db_session.add(
+        KlassenbuchEintrag(
+            webuntis_id=2,
+            schueler_id=schueler.id,
+            kategorie_id=lob.id,
+            datum=schuljahr_start + datetime.timedelta(days=2),
         )
     )
     db_session.add(

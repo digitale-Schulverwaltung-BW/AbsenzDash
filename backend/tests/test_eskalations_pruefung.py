@@ -217,6 +217,39 @@ async def test_pruefe_schwellwerte_counts_klassenbuch_eintraege_for_klassenbuch_
 
 
 @pytest.mark.asyncio
+async def test_pruefe_schwellwerte_ignoriert_klassenbuch_nicht_zaehlender_kategorien(db_session):
+    schueler = await _make_schueler(db_session)
+    zaehlend = ClassregCategory(name="stören", webuntis_id=1)
+    lob = ClassregCategory(name="Lob", webuntis_id=2, zaehlt=False)
+    db_session.add_all([zaehlend, lob])
+    await db_session.flush()
+    regel = SchwellwertRegel(typ="klassenbuch", geltungsbereich="schulweit")
+    db_session.add(regel)
+    await db_session.flush()
+    db_session.add(
+        SchwellwertStufe(regel_id=regel.id, stufe_nr=1, schwellenwert=2, empfaenger_rollen=["klassenlehrkraft"])
+    )
+    db_session.add_all(
+        [
+            KlassenbuchEintrag(webuntis_id=100, schueler_id=schueler.id, kategorie_id=zaehlend.id, datum=datetime.date(2026, 1, 10)),
+            KlassenbuchEintrag(webuntis_id=101, schueler_id=schueler.id, kategorie_id=lob.id, datum=datetime.date(2026, 1, 11)),
+            KlassenbuchEintrag(webuntis_id=102, schueler_id=schueler.id, kategorie_id=lob.id, datum=datetime.date(2026, 1, 12)),
+        ]
+    )
+    await db_session.commit()
+
+    einstellung = Einstellung(initialer_import_abgeschlossen=True, schuljahr_start_cache=datetime.date(2025, 9, 1))
+    await pruefe_schwellwerte(db_session, datetime.date(2026, 1, 20), einstellung, settings)
+    await db_session.commit()
+
+    zaehlerstand = (
+        await db_session.execute(select(SchuelerZaehlerstand).where(SchuelerZaehlerstand.schueler_id == schueler.id))
+    ).scalar_one()
+    assert zaehlerstand.aktueller_stand == 1
+    assert zaehlerstand.erreichte_stufe_nr is None
+
+
+@pytest.mark.asyncio
 async def test_pruefe_schwellwerte_skips_when_no_fenster_start_determinable(db_session):
     """Weder schuljahr_start_cache noch ein vorhandener letzter_reset_am -> kein Fenster, kein Zaehlerstand."""
     schueler = await _make_schueler(db_session)

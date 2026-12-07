@@ -240,6 +240,7 @@ export interface KlassenbuchEintrag {
   datum: string;
   text: string | null;
   lesson_id: number | null;
+  zaehlt: boolean;
 }
 
 export interface Massnahme {

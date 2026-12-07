@@ -16,6 +16,7 @@ from app.models.excuse_status import ExcuseStatus
 from app.models.fehlzeit import Fehlzeit
 from app.models.klasse import Klasse
 from app.models.klassenbuch_eintrag import KlassenbuchEintrag
+from app.services.klassenbuch_kategorie_service import klassenbuch_zaehlt_bedingung
 from app.models.nutzer import Nutzer
 from app.models.nutzer_bereich import nutzer_bereich
 from app.models.nutzer_klasse import NutzerKlasse
@@ -115,9 +116,12 @@ async def _zaehle_fuer_stufe(
         rohwert = result.scalar_one()
         return minuten_zu_fehlstunden(rohwert) if ist_fehlstunden else rohwert
 
+    # Nur zaehlende Kategorien (ClassregCategory.zaehlt).
     result = await db.execute(
         select(func.count()).select_from(KlassenbuchEintrag).where(
-            KlassenbuchEintrag.schueler_id == schueler_id, KlassenbuchEintrag.datum >= fenster_start
+            KlassenbuchEintrag.schueler_id == schueler_id,
+            KlassenbuchEintrag.datum >= fenster_start,
+            klassenbuch_zaehlt_bedingung(),
         )
     )
     return result.scalar_one()

@@ -26,6 +26,7 @@ from app.models.schueler_zaehlerstand import SchuelerZaehlerstand
 from app.models.schwellwert_regel import SchwellwertRegel
 from app.models.stundenraster_periode import StundenrasterPeriode
 from app.services.fehlzeit_berechnung import dauer_anzeige, fehlstunden_minuten_expr, minuten_zu_fehlstunden
+from app.services.klassenbuch_kategorie_service import klassenbuch_zaehlt_bedingung
 
 ZAEHLERSTAND_TYPEN = ("fehlzeiten", "klassenbuch")
 
@@ -142,7 +143,8 @@ async def list_students(
     elif sort_by == "klassenbuch_anzahl":
         subq = (
             select(KlassenbuchEintrag.schueler_id, func.count().label("anzahl"))
-            .where(*_klassenbuch_datum_filter(von, bis))
+            # Nur zaehlende Kategorien, konsistent mit load_schueler_rohzahlen.
+            .where(*_klassenbuch_datum_filter(von, bis), klassenbuch_zaehlt_bedingung())
             .group_by(KlassenbuchEintrag.schueler_id)
             .subquery()
         )
@@ -447,7 +449,12 @@ async def load_schueler_rohzahlen(
 
     klassenbuch_result = await db.execute(
         select(KlassenbuchEintrag.schueler_id, func.count())
-        .where(KlassenbuchEintrag.schueler_id.in_(schueler_ids), *_klassenbuch_datum_filter(von, bis))
+        .where(
+            KlassenbuchEintrag.schueler_id.in_(schueler_ids),
+            *_klassenbuch_datum_filter(von, bis),
+            # Nur zaehlende Kategorien (ClassregCategory.zaehlt).
+            klassenbuch_zaehlt_bedingung(),
+        )
         .group_by(KlassenbuchEintrag.schueler_id)
     )
     for schueler_id, anzahl in klassenbuch_result.all():
@@ -555,7 +562,12 @@ async def load_student_detail(
     Schuljahres), zaehlerstand soll dort aber weiterhin befuellt werden.
     """
     fehlzeiten_query = select(Fehlzeit).where(Fehlzeit.schueler_id == schueler_id)
-    klassenbuch_query = select(KlassenbuchEintrag).where(KlassenbuchEintrag.schueler_id == schueler_id)
+    # Anzeige: bewusst ALLE Eintraege, auch nicht zaehlender Kategorien (mit zaehlt-Kennzeichnung).
+    klassenbuch_query = (
+        select(KlassenbuchEintrag, ClassregCategory.zaehlt)
+        .join(ClassregCategory, ClassregCategory.id == KlassenbuchEintrag.kategorie_id)
+        .where(KlassenbuchEintrag.schueler_id == schueler_id)
+    )
     # Liefert alle Ausnahmen (aktiv und aufgehoben) fuer die Detailansicht - das Design (siehe
     # docs/superpowers/specs/2026-07-28-schuelerliste-detail-design.md Abschnitt 5, Punkt 5) will
     # eine "Liste aller Eintraege" inkl. aktiv-Status, nicht nur die aktiven.
@@ -578,7 +590,11 @@ async def load_student_detail(
     perioden_by_wochentag = await load_stundenraster_by_wochentag(db)
     for f in fehlzeiten:
         f.dauer_anzeige = dauer_anzeige(f, perioden_by_wochentag)
-    klassenbuch = (await db.execute(klassenbuch_query.order_by(KlassenbuchEintrag.datum.desc()))).scalars().all()
+    klassenbuch = []
+    for eintrag, zaehlt in (await db.execute(klassenbuch_query.order_by(KlassenbuchEintrag.datum.desc()))).all():
+        # Transientes Attribut (wie Fehlzeit.dauer_anzeige) fuer KlassenbuchEintragOut.zaehlt.
+        eintrag.zaehlt = zaehlt
+        klassenbuch.append(eintrag)
     ausnahmen = (await db.execute(ausnahmen_query)).scalars().all()
     benachrichtigungen = (
         (await db.execute(benachrichtigungen_query.order_by(Benachrichtigung.gesendet_am.desc()))).scalars().all()

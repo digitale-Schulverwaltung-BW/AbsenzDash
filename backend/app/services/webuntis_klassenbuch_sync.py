@@ -10,6 +10,7 @@ from app.integrations.webuntis_client import WebUntisClient
 from app.models.classreg_category import ClassregCategory
 from app.models.klassenbuch_eintrag import KlassenbuchEintrag
 from app.models.schueler import Schueler
+from app.services.klassenbuch_kategorie_service import get_or_create_systemkategorie
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +33,29 @@ async def sync_klassenbuch(
     """getClassregEvents -> klassenbuch_eintrag (TECH-SPEC.md Abschnitt 1.2, 1.3).
 
     Reiner Upsert ueber webuntis_id (eventId), loescht nie. unbekannte_ids (optional) sammelt
-    die studentids, die mangels passender Schueler.externe_id uebersprungen wurden."""
+    die studentids, die mangels passender Schueler.externe_id uebersprungen wurden.
+
+    Eintraege ohne categoryId (Schluessel fehlt oder None) landen in der Systemkategorie
+    "(ohne Kategorie)"; Eintraege mit unbekannter categoryId werden weiterhin uebersprungen (deutet
+    auf fehlenden Kategorien-Sync hin). Statt Einzelwarnungen gibt es eine Zusammenfassung pro Aufruf."""
     rows = await client.call(
         "getClassregEvents", {"startDate": _to_webuntis_date(von), "endDate": _to_webuntis_date(bis)}
     )
 
     schueler_id_by_externe_id = dict((await db.execute(select(Schueler.externe_id, Schueler.id))).all())
-    kategorie_id_by_webuntis_id = dict((await db.execute(select(ClassregCategory.webuntis_id, ClassregCategory.id))).all())
+    # Systemkategorie (webuntis_id NULL) explizit ausschliessen, damit kein None-Schluessel entsteht.
+    kategorie_id_by_webuntis_id = dict(
+        (
+            await db.execute(
+                select(ClassregCategory.webuntis_id, ClassregCategory.id).where(
+                    ClassregCategory.webuntis_id.is_not(None), ClassregCategory.ist_systemkategorie.is_(False)
+                )
+            )
+        ).all()
+    )
+    systemkategorie_id: int | None = None
+    ohne_kategorie = 0
+    unbekannte_kategorie = 0
 
     existing = (await db.execute(select(KlassenbuchEintrag))).scalars().all()
     by_webuntis_id = {e.webuntis_id: e for e in existing}
@@ -51,10 +68,17 @@ async def sync_klassenbuch(
                 unbekannte_ids.add(row["studentid"])
             continue
 
-        kategorie_id = kategorie_id_by_webuntis_id.get(row.get("categoryId"))
-        if kategorie_id is None:
-            logger.warning("Klassenbuch-Sync: unbekannte categoryId=%s, uebersprungen", row.get("categoryId"))
-            continue
+        category_id = row.get("categoryId")
+        if category_id is None:
+            if systemkategorie_id is None:
+                systemkategorie_id = (await get_or_create_systemkategorie(db)).id
+            kategorie_id = systemkategorie_id
+            ohne_kategorie += 1
+        else:
+            kategorie_id = kategorie_id_by_webuntis_id.get(category_id)
+            if kategorie_id is None:
+                unbekannte_kategorie += 1
+                continue
 
         eintrag = by_webuntis_id.get(row["eventId"])
         if eintrag is None:
@@ -72,5 +96,12 @@ async def sync_klassenbuch(
         eintrag.lesson_id = row.get("lessonId")
         eintrag.erstellt_von_teacher_id = (row.get("createTeacher") or {}).get("id")
         eintrag.geaendert_von_teacher_id = (row.get("updateTeacher") or {}).get("id")
+
+    if ohne_kategorie or unbekannte_kategorie:
+        logger.warning(
+            "Klassenbuch-Sync: %d Eintraege ohne Kategorie uebernommen, %d mit unbekannter categoryId uebersprungen",
+            ohne_kategorie,
+            unbekannte_kategorie,
+        )
 
     await db.commit()

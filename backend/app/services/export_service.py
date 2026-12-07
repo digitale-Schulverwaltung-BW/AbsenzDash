@@ -68,6 +68,7 @@ async def render_student_export_html(
 
     klassenbuch: list[dict[str, Any]] = []
     if "klassenbuch" in sections:
+        # Export zeigt bewusst ALLE Eintraege, auch nicht zaehlender Kategorien.
         kategorie_ids = [k.kategorie_id for k in detail["klassenbuch"]]
         kategorie_map = await student_query.load_classreg_category_map(db, kategorie_ids)
         for k in detail["klassenbuch"]:

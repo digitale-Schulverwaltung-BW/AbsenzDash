@@ -43,6 +43,8 @@ async def _zaehle_fehlzeiten(db: AsyncSession, von: date, bis: date) -> int:
 
 
 async def _zaehle_klassenbuch(db: AsyncSession, von: date, bis: date) -> int:
+    # Diagnose-Gesamtzahl fuer das Nachlade-Ergebnis: bewusst ALLE Eintraege, unabhaengig von
+    # ClassregCategory.zaehlt.
     return (
         await db.execute(
             select(func.count()).select_from(KlassenbuchEintrag).where(KlassenbuchEintrag.datum.between(von, bis))

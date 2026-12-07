@@ -11,10 +11,12 @@ from app.main import app
 from app.models.audit_log import AuditLog
 from app.models.ausnahme import Ausnahme
 from app.models.bereich import Bereich, bereich_klasse
+from app.models.classreg_category import ClassregCategory
 from app.models.benachrichtigung import Benachrichtigung
 from app.models.einstellung import Einstellung
 from app.models.fehlzeit import Fehlzeit
 from app.models.klasse import Klasse
+from app.models.klassenbuch_eintrag import KlassenbuchEintrag
 from app.models.massnahme import Massnahme
 from app.models.massnahmen_typ import MassnahmenTyp
 from app.models.nutzer import Nutzer
@@ -215,6 +217,36 @@ async def test_get_student_detail_includes_revoked_ausnahmen(db_session, schulja
     body = response.json()
     gruende = {a["grund"]: a["aktiv"] for a in body["ausnahmen"]}
     assert gruende == {"Aktiv": True, "Aufgehoben": False}
+
+
+@pytest.mark.asyncio
+async def test_get_student_detail_liefert_klassenbuch_mit_zaehlt(db_session, schuljahr):
+    klasse = Klasse(webuntis_id=1, name="10a", schuljahr_id=schuljahr.id)
+    zaehlend = ClassregCategory(name="stören", webuntis_id=1)
+    lob = ClassregCategory(name="Lob", webuntis_id=2, zaehlt=False)
+    db_session.add_all([klasse, zaehlend, lob])
+    await db_session.flush()
+    schueler = Schueler(externe_id="ext-1", vorname="Max", nachname="Muster", klasse_id=klasse.id)
+    db_session.add(schueler)
+    await db_session.flush()
+    heute = date.today()
+    db_session.add_all(
+        [
+            KlassenbuchEintrag(webuntis_id=1, schueler_id=schueler.id, kategorie_id=zaehlend.id, datum=heute),
+            KlassenbuchEintrag(webuntis_id=2, schueler_id=schueler.id, kategorie_id=lob.id, datum=heute),
+        ]
+    )
+    await _seed_klassenlehrkraft(db_session, [klasse.id])
+    await db_session.commit()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(f"/students/{schueler.id}", headers=HEADERS_KLASSENLEHRKRAFT)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert sorted((k["kategorie_id"], k["zaehlt"]) for k in body["klassenbuch"]) == [(zaehlend.id, True), (lob.id, False)]
+    assert body["klassenbuch_anzahl"] == 1
 
 
 @pytest.mark.asyncio

@@ -13,7 +13,10 @@ async def sync_kategorien(client: WebUntisClient, db: AsyncSession) -> None:
     groups = await client.call("getClassregCategoryGroups", {})
     group_name_by_id = {group["id"]: group["name"] for group in groups}
 
-    existing = (await db.execute(select(ClassregCategory))).scalars().all()
+    # Die Systemkategorie "(ohne Kategorie)" gehoert AbsenzDash und wird hier nie angefasst.
+    existing = (
+        await db.execute(select(ClassregCategory).where(ClassregCategory.ist_systemkategorie.is_(False)))
+    ).scalars().all()
     by_webuntis_id = {kategorie.webuntis_id: kategorie for kategorie in existing}
 
     for row in categories:
