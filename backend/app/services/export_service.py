@@ -78,6 +78,7 @@ async def render_student_export_html(
                     "datum": k.datum.strftime("%d.%m.%Y"),
                     "kategorie_name": (kategorie.long_name or kategorie.name) if kategorie else None,
                     "text": k.text,
+                    "zaehlt": getattr(k, "zaehlt", True),
                 }
             )
 

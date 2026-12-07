@@ -59,7 +59,7 @@
       {% for k in klassenbuch %}
       <tr>
         <td>{{ k.datum }}</td>
-        <td>{{ k.kategorie_name or "" }}</td>
+        <td>{{ k.kategorie_name or "" }}{% if not k.zaehlt %} (zählt nicht){% endif %}</td>
         <td>{{ k.text or "" }}</td>
       </tr>
       {% endfor %}

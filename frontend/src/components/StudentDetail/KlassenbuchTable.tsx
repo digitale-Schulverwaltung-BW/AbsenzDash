@@ -22,9 +22,16 @@ export function KlassenbuchTable({ eintraege, classregCategories }: KlassenbuchT
       </thead>
       <tbody>
         {eintraege.map((eintrag) => (
-          <tr key={eintrag.id}>
+          <tr key={eintrag.id} className={eintrag.zaehlt ? undefined : styles.nichtZaehlend}>
             <td>{eintrag.datum}</td>
-            <td>{kategorieMap.get(eintrag.kategorie_id) ?? "—"}</td>
+            <td>
+              {kategorieMap.get(eintrag.kategorie_id) ?? "—"}
+              {!eintrag.zaehlt && (
+                <span className={styles.zaehltNichtBadge} title="Diese Kategorie fließt nicht in Zählerstände ein.">
+                  zählt nicht
+                </span>
+              )}
+            </td>
             <td>{eintrag.text ?? "—"}</td>
           </tr>
         ))}

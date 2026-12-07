@@ -234,3 +234,28 @@ async def test_render_student_export_html_shows_dauer_anzeige_for_fehlzeiten(db_
     html = await export_service.render_student_export_html(db_session, schueler, klasse, sections={"fehlzeiten"})
 
     assert "15 Minuten (7:30–7:45)" in html
+
+
+@pytest.mark.asyncio
+async def test_render_student_export_html_marks_nicht_zaehlende_klassenbuch_eintraege(db_session):
+    schueler, klasse = await _seed_full_student(db_session)
+    nicht_zaehlend = ClassregCategory(name="info", long_name="Information", zaehlt=False)
+    db_session.add(nicht_zaehlend)
+    await db_session.flush()
+    db_session.add(
+        KlassenbuchEintrag(
+            webuntis_id=2,
+            schueler_id=schueler.id,
+            kategorie_id=nicht_zaehlend.id,
+            datum=datetime.date(2026, 2, 4),
+            text="Nur zur Info",
+        )
+    )
+    await db_session.commit()
+
+    html = await export_service.render_student_export_html(db_session, schueler, klasse, sections={"klassenbuch"})
+
+    assert "Information (zählt nicht)" in html
+    assert "Nur zur Info" in html
+    assert "Verspätung (zählt nicht)" not in html
+    assert "Verspätung" in html

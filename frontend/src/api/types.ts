@@ -62,6 +62,21 @@ export interface ExcuseStatus {
   aktiv: boolean;
 }
 
+export interface KlassenbuchKategorie {
+  id: number;
+  name: string;
+  long_name: string | null;
+  group_name: string | null;
+  zaehlt: boolean;
+  ist_systemkategorie: boolean;
+  anzahl_eintraege_aktuelles_schuljahr: number;
+}
+
+export interface KlassenbuchKategorieUpdate {
+  id: number;
+  zaehlt: boolean;
+}
+
 export interface SyncSettings {
   sync_interval_cron: string;
   schuljahr_start_cache: string | null;

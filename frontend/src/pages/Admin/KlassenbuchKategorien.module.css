@@ -1,0 +1,19 @@
+.systemRow td {
+  font-style: italic;
+  color: #555;
+}
+
+.systemHint {
+  display: block;
+  font-size: 0.8rem;
+  color: #666;
+}
+
+.anzahl {
+  text-align: right;
+}
+
+.hinweis {
+  font-size: 0.85rem;
+  color: #555;
+}
