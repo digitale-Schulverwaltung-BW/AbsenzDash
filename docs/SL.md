@@ -12,7 +12,7 @@ Für die grundlegende Bedienung von Übersicht, Schülerliste und Schüler-Detai
 
 ## Admin-Bereich im Dashboard
 
-Über den Reiter **Admin** (nur für die Rolle Schulleitung sichtbar) erreichen Sie vier Unterseiten:
+Über den Reiter **Admin** (nur für die Rolle Schulleitung sichtbar) erreichen Sie folgende Unterseiten:
 
 ### Schwellwert-Regeln
 
@@ -58,6 +58,24 @@ Hier legen Sie fest, welche WebUntis-Klassendienste (z. B. Entschuldigungspflich
 ![Entschuldigungsstatus](Screenshots/05-3-Admin-Entschuldigungsstatus.png)
 
 Die Namen der Entschuldigungsstatus (z.B. "entsch.", "nicht entsch.") kommen automatisch aus WebUntis und können hier **nicht** umbenannt werden. Sie legen nur fest, ob ein Status als "entschuldigt" zählt — das entscheidet, ob eine Fehlzeit in die "Nur unentschuldigt"-Filterung der Schwellwert-Regeln einfließt. Neu aus WebUntis übernommene, bisher unbekannte Status werden automatisch mit "nicht entschuldigt" ergänzt und tauchen dann hier zur Bestätigung/Korrektur auf.
+
+### Klassenbuch-Kategorien
+
+Die Klassenbuch-Kategorien (z. B. „stören“, „Bem“, „§90“) kommen automatisch aus WebUntis; Namen, Langnamen und Gruppen können hier **nicht** geändert werden. Sie legen je Kategorie nur fest, ob ihre Einträge **zählen** (Checkbox **Zählt mit**, danach **Speichern**). Die Spalte **Einträge (aktuelles Schuljahr)** hilft bei der Entscheidung.
+
+**Was „Zählt mit“ bewirkt:** Nur Einträge zählender Kategorien fließen ein in
+
+- die Klassenbuch-Zahlen der **Schülerliste** (inkl. Sortierung nach Klassenbuch-Einträgen),
+- die Klassenbuch-Kennzahlen der **Übersicht**,
+- die **Schwellwert-/Eskalationsprüfung** (Zählerstände und Eskalationsstufen der Klassenbuch-Regeln, damit auch die Benachrichtigungen).
+
+Nicht zählende Einträge verschwinden nicht: Im Schüler-Detail und im PDF-Export bleiben **alle** Einträge sichtbar, nicht zählende sind dort mit „zählt nicht“ markiert.
+
+**Systemkategorie „(ohne Kategorie)“:** Lehrkräfte können Klassenbucheinträge in WebUntis auch ohne Kategorie erfassen (an der Schule im Dezember 2026 rund zwei Drittel aller Einträge, z. B. Ankunftszeiten oder „pünktlich“-Vermerke). Solche Einträge ordnet AbsenzDash der von ihm selbst angelegten Kategorie „(ohne Kategorie)“ zu (auf der Seite hervorgehoben, mit dem Hinweis „Einträge, die in WebUntis ohne Kategorie erfasst wurden“). Sie zählt anfangs **mit** — wie alle Kategorien, auch neu aus WebUntis übernommene. Schalten Sie sie ab, sobald kategorielose Einträge nicht mehr in die Eskalation einfließen sollen.
+
+**Empfehlung an die Lehrkräfte:** Klassenbucheinträge in WebUntis immer **mit Kategorie** erfassen. Positive oder rein informative Einträge (z. B. eine Kategorie „Lob“) sollten eine eigene Kategorie bekommen, die Sie hier auf „zählt nicht“ setzen — sonst treiben sie die Eskalationsstufen hoch.
+
+**Wann Änderungen wirken:** Schülerliste, Übersicht und die Markierung im Schüler-Detail zeigen die neue Einstellung sofort. Gespeicherte Zählerstände und Eskalationsstufen werden erst beim nächsten Sync-Lauf neu berechnet — über **Sync jetzt ausführen** (siehe Sync-Einstellungen) sofort.
 
 ### Schuljahr-Import (rückwirkend)
 
@@ -110,3 +128,11 @@ Die im Dashboard sichtbaren Auswertungen (Fehlzeiten, Klassenbuch, Maßnahmen) b
 - **Eine Klassenlehrkraft/Bereichsleitung kann sich nicht anmelden.** Prüfen Sie zuerst **AbsenzDash → Rollen** im WP-Backend — ohne zugewiesene Rolle ist kein Zugriff möglich.
 - **Ein neuer Bereich fehlt, oder ein Bereich enthält falsche Klassen.** Bereiche werden automatisch aus WebUntis-Abteilungen abgeleitet; das übernimmt der nächste WebUntis-Sync automatisch, sobald die Abteilung dort korrekt gepflegt ist.
 - **Eine geänderte Schwellwert-Regel soll sofort wirken.** Nutzen Sie **Sync jetzt ausführen** auf der Sync-Einstellungen-Seite.
+
+## Checkliste vor Aktivierung der Benachrichtigungs-Mails
+
+Bevor AbsenzDash Benachrichtigungs-Mails an Lehrkräfte und Leitungen verschickt (die Einrichtung des E-Mail-Versands übernimmt die IT, siehe [ADMIN.md](ADMIN.md), Abschnitt „E-Mail-Versand“):
+
+- [ ] **Schwellwert-Regeln** prüfen: Gibt es für jede Klasse eine Regel (keine rote Warnung auf der Seite), passen Schwellenwerte und Empfänger?
+- [ ] **Klassenbuch-Kategorien** bewusst prüfen: Welche Kategorien sollen zählen? Insbesondere „(ohne Kategorie)“ (zählt anfangs mit) und positive Kategorien wie „Lob“ — sonst lösen solche Einträge Eskalationen und Mails aus.
+- [ ] Danach **Sync jetzt ausführen** und in der Schülerliste kontrollieren, ob Klassenbuch-Zahlen und Eskalationsstufen plausibel sind.

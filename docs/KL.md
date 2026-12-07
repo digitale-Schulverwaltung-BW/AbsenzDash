@@ -76,6 +76,8 @@ Darunter, tabellarisch:
 
 - **Fehlzeiten** — jede einzelne erfasste Fehlzeit mit Datum, Typ (Tag/Stunde), Uhrzeit, Fach, Entschuldigungsstatus und ggf. Grund
 - **Klassenbuch** — Klassenbucheinträge (z.B. Verspätung, Verhaltenshinweis) mit Datum, Kategorie und Text
+  - **„zählt nicht“** neben der Kategorie (Eintrag ausgegraut) bedeutet: Die Schulleitung hat festgelegt, dass Einträge dieser Kategorie nicht mitzählen (z. B. „Lob“). Der Eintrag bleibt sichtbar (auch im PDF-Export, dort als „(zählt nicht)“), fließt aber nicht in die Klassenbuch-Zahlen oben, in der Schülerliste und in der Übersicht und nicht in die Eskalationsstufe ein.
+  - **„(ohne Kategorie)“** steht bei Einträgen, die in WebUntis ohne Kategorie erfasst wurden. Sie zählen, solange die Schulleitung nichts anderes festlegt, mit. Erfassen Sie Klassenbucheinträge in WebUntis deshalb möglichst immer mit passender Kategorie.
 
 ![Maßnahmen, Ausnahmen, Benachrichtigungen, Export](Screenshots/04-Details-Eintraege-Massnahmen-Export.png)
 

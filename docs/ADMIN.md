@@ -74,7 +74,33 @@ Ausgabe: Zeitraum, Fehlzeiten und Klassenbucheinträge vorher → nachher (Zeile
 
 - **Gefahrlos wiederholbar:** Fehlzeiten und Klassenbucheinträge werden nur ergänzt bzw. aktualisiert (Upsert), nie gelöscht — ein zweiter Lauf ändert nichts. Bereits vorhandene Zeilen, die WebUntis inzwischen nicht mehr liefert, bleiben stehen.
 - **Keine Eskalationen:** Es wird keine Schwellwert-/Eskalationsprüfung ausgelöst, `schueler_zaehlerstand` und Benachrichtigungen bleiben unberührt (sie betreffen nur das aktuelle Schuljahr). Das aktuelle Schuljahr lehnt das Skript ab.
-- **Ergebnis prüfen:** Bleibt „nachher“ gleich „vorher“ und ist die Zahl unbekannter IDs hoch, liefert WebUntis die Daten offenbar nicht (mehr) passend — z. B. für inaktive/archivierte Schüler oder ein abgeschlossenes Schuljahr — bzw. die Schüler fehlen weiterhin in AbsenzDash (zuerst Schuljahr-Import mit der Archiv-CSV ausführen). Details im Log des Laufs (eine Warnzeile je übersprungenem Eintrag).
+- **Ergebnis prüfen:** Bleibt „nachher“ gleich „vorher“ und ist die Zahl unbekannter IDs hoch, liefert WebUntis die Daten offenbar nicht (mehr) passend — z. B. für inaktive/archivierte Schüler oder ein abgeschlossenes Schuljahr — bzw. die Schüler fehlen weiterhin in AbsenzDash (zuerst Schuljahr-Import mit der Archiv-CSV ausführen). Details im Log des Laufs (eine Warnzeile je übersprungenem Eintrag eines unbekannten Schülers; zu Klassenbucheinträgen ohne bzw. mit unbekannter Kategorie nur eine Zusammenfassungszeile, siehe nächster Abschnitt).
+
+## Klassenbuch-Kategorien und Einträge ohne Kategorie
+
+Fachliche Pflege durch die Schulleitung (Admin → **Klassenbuch-Kategorien**, siehe [SL.md](SL.md)); Plan: `docs/superpowers/plans/2026-12-03-klassenbuch-kategorien-zaehlen.md`, Datenmodell und API: [TECH-SPEC.md](../TECH-SPEC.md).
+
+- **`zaehlt` je Kategorie:** `classreg_category.zaehlt` (Default `true`, auch für neu aus WebUntis übernommene Kategorien) entscheidet, ob Einträge der Kategorie in Schülerliste, Übersicht und Schwellwert-/Eskalationsprüfung zählen. Schüler-Detail und PDF-Export zeigen alle Einträge, nicht zählende markiert mit „zählt nicht“. Änderungen über `PUT /admin/klassenbuch-kategorien` schreiben einen `audit_log`-Eintrag mit `aktion = 'klassenbuch_kategorien_geaendert'` (alt → neu je Kategorie).
+- **Systemkategorie „(ohne Kategorie)“:** WebUntis liefert Klassenbucheinträge auch ganz ohne `categoryId` (live 2026-12-02: 110 von 166 Einträgen im laufenden Schuljahr). Früher hat der Sync diese Einträge stillschweigend verworfen; seit der Umstellung (Plan vom 2026-12-03) ordnet er sie der Sammelkategorie „(ohne Kategorie)“ zu (`ist_systemkategorie = true`, `webuntis_id = NULL`). Sie wird von der Migration `8ac96a584652` angelegt (zählt anfangs mit), vom Kategorien-Sync nie verändert oder gelöscht und lässt sich in AbsenzDash nur über „Zählt mit“ steuern.
+- **Log-Zusammenfassung:** Statt einer Warnung je Eintrag schreibt jeder Klassenbuch-Sync (auch das Nachlade-Skript) höchstens eine Zeile `Klassenbuch-Sync: N Eintraege ohne Kategorie uebernommen, M mit unbekannter categoryId uebersprungen`. `N > 0` ist normal (Lehrkräfte haben ohne Kategorie erfasst).
+- **`M > 0` (unbekannte `categoryId`) ist ein Fehlerhinweis:** Der Eintrag verweist auf eine Kategorie, die `classreg_category` nicht kennt — der Kategorien-Sync (`getClassregCategories`, läuft zu Beginn jedes Sync-Laufs) hat sie also nicht übernommen. Diese Einträge werden weiterhin übersprungen. Abhilfe: Log des Sync-Laufs auf Fehler im Kategorien-Sync prüfen, einen Sync erneut ausführen; bleibt `M > 0`, liefert WebUntis die Kategorie nicht über `getClassregCategories` (Kategorienliste mit der Recherche-Sonde, siehe unten, prüfen).
+
+### Nachlauf nach dem Deployment (einmalig, Produktion)
+
+Die Migration `8ac96a584652` ist im üblichen `alembic upgrade head` nach dem Update enthalten (siehe „Monitoring & Troubleshooting“ → Migrationen). Danach fehlen die bisher verworfenen kategorielosen Einträge aber noch in der Datenbank, denn der reguläre Sync holt nur ab dem letzten Lauf. Einmalig nachholen, **während gerade kein Sync läuft**:
+
+1. **Aktuelles Schuljahr:** Sync-Zeitraum zurücksetzen, dann einen Sync auslösen („Sync jetzt ausführen“ im Dashboard bzw. `POST /admin/sync-now`, oder den nächsten geplanten Lauf abwarten):
+   ```bash
+   docker exec absenzdash-db psql -U absenzdash -d absenzdash -c "UPDATE einstellung SET letzter_sync_am = NULL;"
+   ```
+   Der Sync holt dann Fehlzeiten und Klassenbuch ab Schuljahresbeginn (`einstellung.schuljahr_start_cache`) neu und übernimmt die kategorielosen Einträge. Das ist ein reiner Upsert, es wird nichts gelöscht. **Anders als beim Fehlzeit-Reset in [deployment.md](deployment.md) hier nichts leeren** (kein `TRUNCATE`) — nur `letzter_sync_am` zurücksetzen.
+2. **Vorjahr** (bereits importiertes Schuljahr 2025/26):
+   ```bash
+   docker exec absenzdash-backend python -m scripts.nachladen_schuljahr --schuljahr-name 2025/2026
+   ```
+   (Verhalten und Ausgabe siehe Abschnitt „Fehlzeiten/Klassenbuch eines vergangenen Schuljahres nachladen“.)
+
+**Folge:** Die Klassenbuch-Zahlen vieler Schüler steigen danach deutlich (bisher war nur rund ein Drittel der Einträge erfasst), die Klassenbuch-Eskalationsstufen springen entsprechend. Der Nachlauf ist kein initialer Import: neu erreichte Stufen lösen beim Sync im aktuellen Schuljahr regulär Benachrichtigungen aus, sofern der E-Mail-Versand eingerichtet ist. Deshalb vorher mit der Schulleitung die Kategorie-Einstellungen abstimmen (siehe [SL.md](SL.md), „Checkliste vor Aktivierung der Benachrichtigungs-Mails“).
 
 ## Klassendienste aus WebUntis (Entschuldigungs-/Attestpflicht)
 
@@ -100,6 +126,7 @@ Schreibgeschützte Anzeige, ohne Einfluss auf Zähler, Eskalation oder Benachric
 
 - Pflichtangaben in `backend/.env`: `SMTP_HOST`, `SMTP_FROM_ADDRESS`, `DASHBOARD_BASE_URL` (Backend startet ohne diese nicht). Optional: `SMTP_PORT` (Default 587), `SMTP_USER`/`SMTP_PASSWORD`, `SMTP_USE_STARTTLS` (Default `true`; bei einem internen, unauthentifizierten Relay `false` setzen und `SMTP_USER` leer lassen).
 - **Bekannte Einschränkung:** Schlägt der SMTP-Versand fehl, wird das im Benachrichtigungs-Log als `status="fehler"` vermerkt, aber **nicht automatisch erneut versucht** — betroffene Fälle sind im Dashboard sichtbar (siehe [KL.md](KL.md), Abschnitt "Benachrichtigungen") und müssen bei Bedarf manuell nachverfolgt werden.
+- **Vor dem Aktivieren der Benachrichtigungs-Mails** (echte SMTP-Werte in `backend/.env`) mit der Schulleitung die Checkliste in [SL.md](SL.md) („Checkliste vor Aktivierung der Benachrichtigungs-Mails“) durchgehen — insbesondere die **Klassenbuch-Kategorien** (Admin → Klassenbuch-Kategorien): zählt „(ohne Kategorie)“ oder eine Kategorie wie „Lob“ noch mit, lösen solche Einträge Eskalationen und Mails aus.
 - Mailinhalt anpassen: `backend/app/templates/email_benachrichtigung.txt.default` ist die versionierte Default-Vorlage; für schulspezifische Anpassungen `backend/app/templates/email_benachrichtigung.txt` anlegen (nicht versioniert, wirkt ohne Neustart).
 
 ## Monitoring & Troubleshooting
