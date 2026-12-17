@@ -56,6 +56,8 @@ Danach das Plugin-Verzeichnis `wordpress-plugin/absenzdash/` per Volume-Mount in
 
 Datenbank-Migrationen laufen beim Backend-Start automatisch; vor Migrationen mit manuellem Vorbereitungsschritt hält der Start mit einer Anleitung an (siehe [docs/deployment.md](docs/deployment.md#datenbank-migrationen-automatisch-beim-start)).
 
+Änderungen je Version: [CHANGELOG.md](CHANGELOG.md).
+
 Ausführliche Setup-Schritte (inkl. lokaler Entwicklung mit Hot-Module-Reload, Rollen-/Bereichszuweisung, Netzwerk-Konfiguration): [docs/deployment.md](docs/deployment.md) und [docs/backend-setup.md](docs/backend-setup.md).
 
 ## Tests

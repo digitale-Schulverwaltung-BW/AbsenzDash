@@ -57,6 +57,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AbsenzDash Backend",
+    version="0.9.0",
     lifespan=lifespan,
     docs_url="/docs" if settings.docs_enabled else None,
     redoc_url="/redoc" if settings.docs_enabled else None,

@@ -4,7 +4,7 @@ Stand: 2026-07-30
 
 Übergeordneter Fortschritts-Tracker über [SPECS.md](SPECS.md)/[TECH-SPEC.md](TECH-SPEC.md) hinweg. Die fachlichen/technischen Details stehen dort und in den einzelnen Umsetzungsplänen unter `docs/superpowers/plans/` — dieses Dokument bildet nur ab, welcher Teil des Gesamtsystems (SPECS.md) bereits durch welchen Plan abgedeckt ist und was noch offen ist.
 
-**Pflege-Hinweis:** Nach Abschluss jedes weiteren Plans hier den entsprechenden Punkt von "Geplant" nach "Abgeschlossen" verschieben und ggf. neue Erkenntnisse (z.B. Scope-Änderungen wie beim ASV-BW-CSV-Pivot in Plan 2) kurz vermerken.
+**Pflege-Hinweis:** Nach Abschluss jedes weiteren Plans hier den entsprechenden Punkt von "Geplant" nach "Abgeschlossen" verschieben und ggf. neue Erkenntnisse (z.B. Scope-Änderungen wie beim ASV-BW-CSV-Pivot in Plan 2) kurz vermerken. Admin-relevante Änderungen zusätzlich in [CHANGELOG.md](CHANGELOG.md) unter dem nächsten Release eintragen (Releases: 0.9.0 am 2026-12-17).
 
 ## Abgeschlossen
 

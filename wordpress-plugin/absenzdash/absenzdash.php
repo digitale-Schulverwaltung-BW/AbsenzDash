@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AbsenzDash
  * Description: Reverse-Proxy und Shortcode-Einbindung fuer die AbsenzDash-SPA im Schulintranet.
- * Version: 0.1.0
+ * Version: 0.9.0
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: HHS Karlsruhe
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 define( 'ABSENZDASH_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ABSENZDASH_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-define( 'ABSENZDASH_VERSION', '0.1.0' );
+define( 'ABSENZDASH_VERSION', '0.9.0' );
 
 require_once ABSENZDASH_PLUGIN_DIR . 'includes/class-optionen.php';
 require_once ABSENZDASH_PLUGIN_DIR . 'includes/class-proxy.php';
