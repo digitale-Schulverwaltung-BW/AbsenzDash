@@ -44,8 +44,7 @@ Details zum Datenmodell, API-Vertrag und WebUntis-Feldmapping: [TECH-SPEC.md](TE
 ```bash
 # Backend
 cp backend/.env.example backend/.env   # echte Werte eintragen (WebUntis, SMTP, Secret, ...)
-docker compose -f backend/docker-compose.yml up -d --build
-docker compose -f backend/docker-compose.yml run --rm backend alembic upgrade head
+docker compose -f backend/docker-compose.yml up -d --build   # wendet DB-Migrationen beim Start automatisch an
 
 # Frontend (baut direkt nach wordpress-plugin/absenzdash/assets/spa/)
 cd frontend
@@ -54,6 +53,8 @@ npm run build
 ```
 
 Danach das Plugin-Verzeichnis `wordpress-plugin/absenzdash/` per Volume-Mount in eine WordPress-Instanz einbinden, dort aktivieren, Backend-URL/Secret unter **Einstellungen → AbsenzDash** eintragen und eine Seite mit dem Shortcode `[absenzdash]` anlegen.
+
+Datenbank-Migrationen laufen beim Backend-Start automatisch; vor Migrationen mit manuellem Vorbereitungsschritt hält der Start mit einer Anleitung an (siehe [docs/deployment.md](docs/deployment.md#datenbank-migrationen-automatisch-beim-start)).
 
 Ausführliche Setup-Schritte (inkl. lokaler Entwicklung mit Hot-Module-Reload, Rollen-/Bereichszuweisung, Netzwerk-Konfiguration): [docs/deployment.md](docs/deployment.md) und [docs/backend-setup.md](docs/backend-setup.md).
 

@@ -19,6 +19,22 @@ down_revision = 'bc7ae769066b'
 branch_labels = None
 depends_on = None
 
+# Manueller Vorbereitungsschritt (siehe app/core/migrations.py): wird weder beim Backend-Start
+# noch per `alembic upgrade` ohne `-x bestaetigt=b8e759ca46a8` angewendet.
+REQUIRES_MANUAL_STEP = """\
+Diese Migration loescht ALLE Bereiche (DELETE FROM bereich) und per Cascade auch die
+Zuordnungen Bereich-Klasse (bereich_klasse) und Bereichsleiter-Bereich (nutzer_bereich).
+Die Bereiche baut der naechste WebUntis-Sync aus den Abteilungen neu auf -- die
+Bereichsleiter-Zuordnungen gehen aber verloren und muessen von Hand neu eingetragen werden.
+
+1. VOR der Migration die aktuellen Bereichsleiter-Zuordnungen notieren, z.B.:
+   docker exec absenzdash-db psql -U absenzdash -d absenzdash -c "SELECT b.name AS bereich, n.name AS nutzer, n.email FROM nutzer_bereich nb JOIN nutzer n ON n.id = nb.nutzer_id JOIN bereich b ON b.id = nb.bereich_id ORDER BY b.name, n.name;"
+2. Migration anwenden (Befehl siehe unten) und den naechsten WebUntis-Sync abwarten
+   (oder manuell anstossen), damit die Bereiche neu angelegt sind.
+3. Die Bereichsleiter in WordPress unter "Einstellungen -> AbsenzDash-Bereiche" den neuen
+   Bereichen wieder zuordnen.
+"""
+
 
 def upgrade() -> None:
     op.execute("DELETE FROM bereich")

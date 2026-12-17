@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     database_url: str
     wordpress_proxy_secret: str
     docs_enabled: bool = False
+    # Beim Start ausstehende Alembic-Migrationen automatisch anwenden (app/core/migrations.py).
+    auto_migrate: bool = True
     webuntis_server: str
     webuntis_school: str
     webuntis_username: str

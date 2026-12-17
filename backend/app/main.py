@@ -9,7 +9,7 @@ from app.api.routes.admin import router as admin_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.core.config import settings
 from app.core.database import engine
-from app.core.migration_check import warn_if_migrations_pending
+from app.core.migrations import run_startup_migrations
 from app.services import sync_lauf_service
 from app.services import sync_orchestrator
 from app.core.scheduler import create_scheduler, start_scheduler
@@ -24,7 +24,8 @@ async def lifespan(app: FastAPI):
     )
     logging.getLogger("apscheduler").setLevel(logging.INFO)
 
-    await warn_if_migrations_pending(engine)
+    # Wirft bei Fehler oder noetigem manuellem Schritt -- der Start bricht dann bewusst ab.
+    await run_startup_migrations(engine)
 
     try:
         abgebrochen = await sync_lauf_service.verwaiste_laeufe_abbrechen()

@@ -4,6 +4,57 @@
 
 Siehe [backend-setup.md](backend-setup.md).
 
+### Datenbank-Migrationen (automatisch beim Start)
+
+Beim Start wendet das Backend ausstehende Alembic-Migrationen selbst an (`backend/app/core/migrations.py`).
+Ein `alembic upgrade head` nach einem Update ist also nicht mehr nötig — `docker compose up -d --build`
+genügt. Im Log steht je Migration eine Zeile `Migration angewendet: <rev> (<beschreibung>)`, danach
+`Datenbank-Schema ist aktuell (Revision …)`.
+
+- **Gleichzeitige Starts:** Ein Postgres-Advisory-Lock sorgt dafür, dass nur ein Prozess migriert.
+- **Fehlgeschlagene Migration:** Der Start bricht ab (`Migration fehlgeschlagen: …` im Log). Jede Revision
+  läuft in einer eigenen Transaktion: bereits erfolgreiche bleiben angewendet, die fehlerhafte wird
+  zurückgerollt. Wegen `restart: unless-stopped` startet Docker den Container immer wieder neu, die
+  Meldung wiederholt sich dann im Log (`docker compose logs backend`), bis die Ursache behoben ist.
+- **Leere Datenbank** (Neuinstallation): alle Migrationen werden bis zum aktuellen Stand angewendet,
+  auch markierte (siehe unten) — ohne Daten gibt es nichts vorzubereiten.
+- **Tabellen vorhanden, aber keine Alembic-Revision:** Abbruch mit Hinweis — hier muss ein Admin den Stand
+  prüfen und mit `alembic stamp <rev>` setzen.
+- **Abschalten:** `AUTO_MIGRATE=false` in `backend/.env`. Dann migriert das Backend nicht und schreibt bei
+  ausstehenden Migrationen nur eine `WARNING`-Zeile ins Log; angewendet wird von Hand mit
+  `docker compose -f backend/docker-compose.yml run --rm backend alembic upgrade head`.
+
+#### Migrationen mit manuellem Vorbereitungsschritt
+
+Manche Migrationen verlangen, dass vorher jemand etwas von Hand erledigt (z.B. Daten sichern, die die
+Migration verwirft). Solche Revisionen sind im Code markiert (`REQUIRES_MANUAL_STEP`) und werden **nie
+ohne ausdrückliche Bestätigung** angewendet:
+
+1. Der Start wendet alle Migrationen **bis vor** die markierte an und bricht dann ab. Im Log steht
+   `Migration angehalten: Revision <rev> …`, darunter die Anleitung für den manuellen Schritt und der
+   Befehl zum Weitermachen.
+2. Den Schritt aus der Anleitung ausführen.
+3. Bestätigen und weitermigrieren — die Revisions-ID muss ausdrücklich genannt werden:
+
+   ```bash
+   docker compose -f backend/docker-compose.yml run --rm backend alembic -x bestaetigt=<rev> upgrade head
+   ```
+
+   Stehen mehrere markierte Revisionen an, hält auch dieser Befehl an der nächsten unbestätigten an
+   (dann deren Schritt erledigen und mit `-x bestaetigt=<rev1>,<rev2>` erneut aufrufen).
+4. Backend wieder starten: `docker compose -f backend/docker-compose.yml up -d`.
+
+Die Sperre sitzt in `backend/alembic/env.py` und gilt damit für **jedes** `alembic upgrade`, nicht nur
+für den automatischen Start: ein gewohnheitsmäßiges `alembic upgrade head` oder `AUTO_MIGRATE=false`
+umgeht sie nicht. Ein manuelles `alembic upgrade`, das auf eine unbestätigte markierte Revision trifft,
+wendet gar nichts an. `downgrade`, `stamp` und `--sql` (Offline-Skript) prüft die Sperre nicht.
+
+**Derzeit markiert:** `b8e759ca46a8` (Bundle D, siehe unten: Bereichsleiter-Zuordnungen vorher notieren).
+Installationen, die diese Migration bereits haben, merken davon nichts.
+
+Hinweis: Der unten beschriebene Fehlzeit-Reset (`TRUNCATE fehlzeit`) hing nicht an einer Migration,
+sondern an Änderungen im Sync-Code; die automatische Migration kann ihn weder erkennen noch erzwingen.
+
 ### Fehlzeit-Daten manuell zurücksetzen
 
 Gelegentlich ist es nötig, den Inhalt der `fehlzeit`-Tabelle manuell zu leeren — z.B. um nach der
@@ -44,11 +95,13 @@ selbst füllen sich beim nächsten WebUntis-Sync automatisch wieder (1:1 aus den
 abgeleitet, `webuntis_bereich_sync.sync_bereiche`) — die zuvor auf der WP-Backend-Seite
 **Einstellungen → AbsenzDash-Bereiche** gepflegten Bereichsleiter-Zuordnungen (`nutzer_bereich`)
 werden dabei jedoch **nicht** wiederhergestellt. Nach dem Deployment dieser Migration müssen alle
-Bereichsleiter dort einmalig manuell neu zugewiesen werden.
+Bereichsleiter dort einmalig manuell neu zugewiesen werden. Die Migration ist deshalb als „manueller
+Schritt“ markiert: der Backend-Start hält davor an und nennt eine SQL-Abfrage, mit der man die
+bisherigen Zuordnungen vorher notiert (siehe oben, „Migrationen mit manuellem Vorbereitungsschritt“).
 
 ### Default-Schwellwert-Regeln und Maßnahmen-Katalog
 
-Migration `ecbb0df17a38` seedet bei jedem `alembic upgrade head` (idempotent, `ON CONFLICT`/`NOT EXISTS`-
+Migration `ecbb0df17a38` seedet beim Migrieren (idempotent, `ON CONFLICT`/`NOT EXISTS`-
 guarded) zwei produktiv benötigte Grunddaten, ohne die das Dashboard sonst dauerhaft nutzlos bliebe:
 
 - **Default-Maßnahmen-Katalog** aus SPECS.md Abschnitt 4 (Gespräch, Elterngespräch, Nachsitzen,

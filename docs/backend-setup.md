@@ -8,8 +8,7 @@
 ## Setup
 
 1. `cp backend/.env.example backend/.env` und `WORDPRESS_PROXY_SECRET`, `WEBUNTIS_SERVER`/`_SCHOOL`/`_USERNAME`/`_PASSWORD`, `ASV_CSV_PATH`, `SMTP_HOST`, `SMTP_FROM_ADDRESS`, `DASHBOARD_BASE_URL` auf echte Werte setzen (die SMTP-Platzhalter im Beispiel starten den Backend zwar, lassen aber jede Benachrichtigung mit `status="fehler"` fehlschlagen).
-2. `docker compose -f backend/docker-compose.yml up -d --build`
-3. `docker compose -f backend/docker-compose.yml run --rm backend alembic upgrade head`
+2. `docker compose -f backend/docker-compose.yml up -d --build` — das Backend wendet ausstehende Alembic-Migrationen beim Start automatisch an (Details und Ausnahmen: [deployment.md](deployment.md#datenbank-migrationen-automatisch-beim-start)).
 
 Das Backend läuft danach unter `http://localhost:8000`, Health-Check unter `GET /health`. Der WebUntis-Sync-Job startet automatisch beim Backend-Start (APScheduler, siehe unten) und läuft nach dem in `einstellung.sync_interval_cron` konfigurierten Intervall (Default: alle 30 Minuten).
 
@@ -19,11 +18,13 @@ Das Backend läuft danach unter `http://localhost:8000`, Health-Check unter `GET
 
 ## Migrationen
 
-Nach jeder Modelländerung: `docker compose -f backend/docker-compose.yml run --rm backend alembic revision --autogenerate -m "<beschreibung>"`, danach `... alembic upgrade head`.
+Nach jeder Modelländerung: `docker compose -f backend/docker-compose.yml run --rm backend alembic revision --autogenerate -m "<beschreibung>"`. Angewendet wird die neue Revision beim nächsten Backend-Start automatisch (oder von Hand mit `... alembic upgrade head`).
+
+**Migration mit manuellem Vorbereitungsschritt:** Muss ein Admin vor der Migration etwas von Hand tun (z.B. Daten sichern, die die Migration verwirft), im Revisionsmodul auf Modulebene `REQUIRES_MANUAL_STEP = """…Anleitung…"""` setzen. Die Anleitung landet im Log, wenn der Start davor anhält, und muss deshalb für sich allein verständlich sein (konkrete Befehle, was danach zu tun ist). Reine *Nach*-Schritte (z.B. danach einen Sync anstoßen) sind kein Grund für die Markierung — die gehören in [deployment.md](deployment.md). Mechanik: `backend/app/core/migrations.py` und der Wächter in `backend/alembic/env.py`.
 
 ## Admin-Endpunkte (ab Plan 6)
 
-- **Migration:** Plan 6 bringt eine neue Alembic-Migration mit (`massnahmen_typ.aktiv`) — sie ist im oben beschriebenen `alembic upgrade head` enthalten und muss beim Deploy mitlaufen.
+- **Migration:** Plan 6 bringt eine neue Alembic-Migration mit (`massnahmen_typ.aktiv`) — sie wird beim Backend-Start automatisch angewendet.
 - **`POST /admin/sync-now`** startet den Sync im Hintergrund und antwortet sofort mit `202`; Status über `GET /admin/sync-status`, Details in [ADMIN.md](ADMIN.md). Proxy-Timeouts sind dafür nicht mehr relevant. Neue Migration (Tabelle `sync_lauf`) beim Deploy mitlaufen lassen.
 - **`PUT /admin/sync-settings`** plant den APScheduler-Job sofort neu, aber nur im Worker-Prozess, der den Request bearbeitet hat. Beim aktuellen Single-Process-Deployment ist das unkritisch; bei mehreren Backend-Worker-Prozessen würden die übrigen erst nach einem Neustart mit dem neuen Cron-Wert laufen.
 - **`aktiv`-Flag** bei Maßnahmen-Typen und Entschuldigungsstatus: reines Anzeige-/Auswahlkriterium für das künftige Frontend, das Backend erzwingt es nicht (siehe TECH-SPEC.md Abschnitt 2).

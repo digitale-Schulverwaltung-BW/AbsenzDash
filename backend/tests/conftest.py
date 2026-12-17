@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from unittest.mock import AsyncMock
 
 import app.core.scheduler as scheduler_module
+from app.core.config import settings
 from app.core.database import async_session_factory, engine
 from app.models.base import Base
 from app.models.schuljahr import Schuljahr
@@ -18,6 +19,13 @@ async def _reset_database():
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _disable_auto_migrate(monkeypatch):
+    """Lifespan-Tests duerfen die gemeinsame Test-DB (Schema per Base.metadata, ohne Alembic)
+    nicht migrieren. Migrationstests setzen auto_migrate gezielt wieder auf True."""
+    monkeypatch.setattr(settings, "auto_migrate", False)
 
 
 @pytest_asyncio.fixture(autouse=True)

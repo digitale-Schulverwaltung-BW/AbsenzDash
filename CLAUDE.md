@@ -7,6 +7,10 @@
 - **Nach Abschluss jeder Phase/jedes Plans sofort committen.** Sobald ein Git-Remote eingerichtet ist, zusätzlich sofort pushen.
 - **User-/Admin-relevante Informationen sofort dokumentieren.** Gehört es ins README (Projektüberblick, Schnellstart), dort; alles andere (Setup-Schritte, Konfigurationsoptionen, Betriebs-/Admin-Hinweise) in eine passende Datei unter `docs/` (z.B. `docs/deployment.md`, `docs/admin-guide.md`) — nicht nur in Commit-Messages oder Code-Kommentaren.
 
+## Datenbank-Migrationen
+
+- Das Backend wendet Alembic-Migrationen beim Start automatisch an (`backend/app/core/migrations.py`). Braucht eine neue Migration einen manuellen Vorbereitungsschritt (z.B. Daten sichern, die sie verwirft), im Revisionsmodul `REQUIRES_MANUAL_STEP = """…Anleitung…"""` setzen — sonst läuft sie beim nächsten Deploy ungefragt durch. Details: `docs/deployment.md`.
+
 ## Kontext
 
 - [SPECS.md](SPECS.md) — fachliche Spezifikation.
